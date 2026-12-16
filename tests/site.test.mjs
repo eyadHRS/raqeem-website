@@ -151,6 +151,39 @@ test('legal portfolio has the requested unique metadata and preview image', asyn
   const info = await sharp(Buffer.from(await res.arrayBuffer())).metadata();
   assert.equal(info.width, 1200);
   assert.equal(info.height, 630);
+  assert.ok(fs.statSync(path.join(DIST, 'assets/og/work-law.jpg')).size <= 60000, 'law OG optimized below 60 KB');
+});
+
+test('portfolio OG images are square-crop-safe 1200x630 JPEGs with essential content in the central 630x630 area', async () => {
+  for (const id of WORK_ORDER) {
+    const res = await fetch(base + `/assets/og/work-${id}.jpg`);
+    assert.equal(res.status, 200, `work-${id} OG status`);
+    assert.match(res.headers.get('content-type') || '', /image\/jpeg/);
+    const buf = Buffer.from(await res.arrayBuffer());
+    const info = await sharp(buf).metadata();
+    assert.equal(info.width, 1200, `work-${id} width`);
+    assert.equal(info.height, 630, `work-${id} height`);
+    assert.equal(info.format, 'jpeg', `work-${id} format`);
+    assert.ok(buf.length <= 60000, `work-${id} OG size ${buf.length}B`);
+
+    const crop = await sharp(buf).extract({ left: 285, top: 0, width: 630, height: 630 }).raw().toBuffer({ resolveWithObject: true });
+    const ch = crop.info.channels;
+    let nonGreen = 0;
+    for (let i = 0; i < crop.data.length; i += ch) {
+      const d = Math.abs(crop.data[i] - 15) + Math.abs(crop.data[i + 1] - 81) + Math.abs(crop.data[i + 2] - 50);
+      if (d > 90) nonGreen++;
+    }
+    assert.ok(nonGreen > 50000, `work-${id} central safe area has logo/artwork content (${nonGreen}px)`);
+    const pixel = (x, y) => {
+      const i = (y * crop.info.width + x) * ch;
+      return [crop.data[i], crop.data[i + 1], crop.data[i + 2]];
+    };
+    for (const [x, y] of [[0, 0], [629, 0], [0, 629], [629, 629]]) {
+      const [r, g, b] = pixel(x, y);
+      const d = Math.abs(r - 15) + Math.abs(g - 81) + Math.abs(b - 50);
+      assert.ok(d < 80, `work-${id} central square corner (${x},${y}) stays clean background`);
+    }
+  }
 });
 
 test('Open Graph preview images are 1200x630, unique, HTTPS-addressable and not favicons', async () => {
