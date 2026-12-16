@@ -936,7 +936,7 @@
     var overlay = { open: false, cat: null, level: null, projectIndex: null, cleanup: null, relayout: null };
     var projectEl, projectBody, projectTitle, projectCounter, projectBack, projectClose, projectProgress;
     var dragMoved = false;
-    var lastHandledHash = null;
+    var lastHandledRoute = '';
 
     function initOverlay() {
         projectEl = $('#project');
@@ -950,22 +950,23 @@
 
         projectBack.addEventListener('click', function () {
             if (overlay.level === 'carousel') {
-                if (history.state && history.state.rq) history.back();
-                else handleHash('#work/' + overlay.cat.id, false);
+                if (history.state && history.state.rq && history.state.rqDepth > 1) history.back();
+                else openWorkRoute(overlay.cat.id, null, false);
             } else {
-                closeProject();
+                requestCloseProject();
             }
         });
 
-        projectClose.addEventListener('click', closeProject);
+        projectClose.addEventListener('click', requestCloseProject);
 
         document.addEventListener('keydown', function (e) {
             if (!overlay.open) return;
-            if (e.key === 'Escape') closeProject();
+            if (e.key === 'Escape') requestCloseProject();
         });
 
         // Delegated click for project links (real /work/<id>/ links open the
-        // in-page overlay on the home page; hash links stay supported).
+        // in-page overlay on the home page under their canonical URL; legacy
+        // hash links stay supported and normalize to the canonical URL).
         document.addEventListener('click', function (e) {
             var a = e.target.closest('a[data-work-id], a[href^="#work/"]');
             if (!a) return;
@@ -975,18 +976,19 @@
             var r = stack.getBoundingClientRect();
             projectEl.style.setProperty('--ox', ((r.left + r.width / 2) / window.innerWidth * 100).toFixed(2) + '%');
             projectEl.style.setProperty('--oy', ((r.top + r.height / 2) / window.innerHeight * 100).toFixed(2) + '%');
-            var hash = a.getAttribute('data-work-id')
-                ? '#work/' + a.getAttribute('data-work-id')
-                : a.getAttribute('href');
-            handleHash(hash, true);
+            var id = a.getAttribute('data-work-id');
+            var idx = null;
+            if (!id) {
+                var m = /^#work\/([^/]+)(?:\/(\d+))?$/.exec(a.getAttribute('href') || '');
+                if (!m) return;
+                id = m[1];
+                idx = m[2] !== undefined ? m[2] : null;
+            }
+            openWorkRoute(id, idx, true);
         });
 
-        window.addEventListener('popstate', function () {
-            handleHash(location.hash, false);
-        });
-        window.addEventListener('hashchange', function () {
-            handleHash(location.hash, false);
-        });
+        window.addEventListener('popstate', syncRouteFromLocation);
+        window.addEventListener('hashchange', syncRouteFromLocation);
 
         var resizeTimer = null;
         window.addEventListener('resize', function () {
@@ -997,27 +999,90 @@
         });
     }
 
-    function handleHash(hash, push) {
-        var normalized = hash || '';
-        if (!push && normalized === lastHandledHash) return;
-        lastHandledHash = normalized;
+    function routeKey(id, idx) {
+        return id + '/' + (idx == null ? '' : idx);
+    }
 
-        var m = /^#work\/([^/]+)(?:\/(\d+))?$/.exec(normalized);
-        if (!m) { closeProject(); return; }
+    function parseWorkRoute() {
+        var hash = location.hash || '';
+        var hm = /^#work\/([^/]+)(?:\/(\d+))?$/.exec(hash);
+        if (hm) return { id: hm[1], idx: hm[2] !== undefined ? hm[2] : null, fromHash: true };
+        if (!projectEl) return null;
+        var pm = /^\/work\/([^/]+)\/$/.exec(location.pathname);
+        if (pm) return { id: pm[1], idx: null, fromHash: false };
+        return null;
+    }
 
-        var cat = byId[m[1]];
+    function openWorkRoute(id, idx, push) {
+        var cat = byId[id];
         if (!cat) { closeProject(); return; }
 
-        if (push) history.pushState({ rq: true }, '', normalized);
+        if (cat.type !== 'carousel' || idx === undefined || idx === null || idx === '') idx = null;
+        else idx = String(idx);
 
+        var canonicalPath = '/work/' + cat.id + '/';
+        var canonicalUrl = canonicalPath + (idx !== null ? '#work/' + cat.id + '/' + idx : '');
+        var key = routeKey(cat.id, idx);
+
+        if (push) {
+            var depth = (history.state && history.state.rq && history.state.rqDepth ? history.state.rqDepth : 0) + 1;
+            history.pushState({ rq: true, rqDepth: depth }, '', canonicalUrl);
+        } else {
+            var currentUrl = location.pathname + location.search + location.hash;
+            if (currentUrl !== canonicalUrl) {
+                var state = history.state && history.state.rq ? history.state : null;
+                history.replaceState(state, '', canonicalUrl);
+            }
+        }
+
+        lastHandledRoute = key;
         if (!overlay.open || overlay.cat !== cat) openProject(cat);
 
         if (cat.type === 'carousel') {
-            if (m[2] !== undefined) buildCarouselView(cat, parseInt(m[2], 10));
-            else buildCarouselList(cat);
+            if (idx !== null) {
+                var n = parseInt(idx, 10);
+                if (!isNaN(n)) buildCarouselView(cat, n);
+                else buildCarouselList(cat);
+            } else {
+                buildCarouselList(cat);
+            }
         } else {
             buildGallery(cat);
         }
+    }
+
+    function syncRouteFromLocation() {
+        if (!projectEl) return;
+        var route = parseWorkRoute();
+        if (!route) {
+            lastHandledRoute = '';
+            closeProject();
+            return;
+        }
+        var cat = byId[route.id];
+        if (!cat) {
+            lastHandledRoute = '';
+            closeProject();
+            return;
+        }
+        var idx = cat.type === 'carousel' ? route.idx : null;
+        var key = routeKey(cat.id, idx);
+        if (!route.fromHash && key === lastHandledRoute) return;
+        openWorkRoute(cat.id, idx, false);
+    }
+
+    function requestCloseProject() {
+        if (!overlay.open) return;
+        var state = history.state;
+        if (state && state.rq && state.rqDepth > 0) {
+            history.go(-state.rqDepth);
+            return;
+        }
+        if (location.pathname !== '/' || location.search || location.hash) {
+            history.replaceState(null, '', '/');
+        }
+        lastHandledRoute = '';
+        closeProject();
     }
 
     function openProject(cat) {
@@ -1046,14 +1111,6 @@
         }
         cleanupDrag();
         updateTouchFocus();
-    }
-
-    function closeProjectViaHistory() {
-        if (history.state && history.state.rq) history.back();
-        else {
-            history.pushState(null, '', location.pathname);
-            closeProject();
-        }
     }
 
     function clearView() {
@@ -1480,7 +1537,7 @@
         initOverlay();
         initMotion();
         initYear();
-        handleHash(location.hash, false);
+        syncRouteFromLocation();
     }
 
     if (document.readyState === 'loading') {

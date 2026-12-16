@@ -56,6 +56,17 @@ function bgSvg({ variant = 'standard' } = {}) {
       <rect x="78" y="580" width="420" height="2" fill="${GREEN}" opacity="0.35"/>
     </svg>`;
   }
+  if (variant === 'law') {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630">
+      <rect width="1200" height="630" fill="${PAPER}"/>
+      <rect x="36" y="36" width="472" height="558" fill="${PAPER2}"/>
+      <rect x="36" y="36" width="4" height="558" fill="${GREEN}"/>
+      <rect x="560" y="100" width="560" height="2" fill="${GREEN}" opacity="0.45"/>
+      <rect x="560" y="510" width="180" height="2" fill="${GREEN}" opacity="0.45"/>
+      <rect x="1080" y="520" width="16" height="16" fill="${GREEN}" transform="rotate(45 1088 528)"/>
+      <rect x="1108" y="548" width="16" height="16" fill="${GREEN}" transform="rotate(45 1116 556)"/>
+    </svg>`;
+  }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630">
     <rect width="1200" height="630" fill="${PAPER}"/>
     <rect x="54" y="54" width="402" height="522" fill="${PAPER2}"/>
@@ -100,6 +111,10 @@ async function makeOg(name, { variant = 'standard', artwork = null, artworkBox =
     const logo = await sharp(await getLogo()).resize({ width: 360, withoutEnlargement: false }).png().toBuffer();
     const m = await sharp(logo).metadata();
     layers.push({ input: logo, left: 720 + Math.round((360 - m.width) / 2), top: 54 + Math.round((240 - m.height) / 2) });
+  } else if (variant === 'law') {
+    const logo = await sharp(await getLogo()).resize({ width: 380, withoutEnlargement: false }).png().toBuffer();
+    const m = await sharp(logo).metadata();
+    layers.push({ input: logo, left: 560 + Math.round((560 - m.width) / 2), top: 100 + Math.round((410 - m.height) / 2) });
   } else {
     const logo = await sharp(await getLogo()).resize({ width: 420, withoutEnlargement: false }).png().toBuffer();
     const m = await sharp(logo).metadata();
@@ -129,7 +144,17 @@ async function main() {
 
   for (const id of WORK_ORDER) {
     if (!BY_ID[id]) continue;
-    await makeOg(`work-${id}.jpg`, { artwork: categoryCover(id) });
+    if (id === 'law') {
+      // Dedicated legal-sector composition using an existing law portfolio artwork
+      // (professional lawyer portrait) rather than the generic cover mockup.
+      await makeOg('work-law.jpg', {
+        variant: 'law',
+        artwork: path.join(ROOT, 'assets', 'صور للمجالات', 'محاماة', 'Artboard 1-31.png'),
+        artworkBox: { left: 52, top: 54, width: 440, height: 522 }
+      });
+    } else {
+      await makeOg(`work-${id}.jpg`, { artwork: categoryCover(id) });
+    }
   }
 
   for (const s of SERVICES) {

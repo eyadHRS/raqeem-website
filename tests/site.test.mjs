@@ -129,11 +129,28 @@ test('legal portfolio has the requested unique metadata and preview image', asyn
   const meta = parseMeta(text);
   assert.equal(meta.title, 'رقيم | تصميم وتسويق للمحامين والمكاتب القانونية');
   assert.equal(meta.name('description'), 'نصنع حضورًا بصريًا احترافيًا للمحامين والمكاتب القانونية من خلال التصميم والهويات البصرية والتسويق الرقمي.');
+  assert.equal(meta.prop('og:title'), 'رقيم | تصميم وتسويق للمحامين والمكاتب القانونية');
+  assert.equal(meta.prop('og:description'), 'نصنع حضورًا بصريًا احترافيًا للمحامين والمكاتب القانونية من خلال التصميم والهويات البصرية والتسويق الرقمي.');
+  assert.equal(meta.canonical, `${SITE_URL}/work/law/`);
+  assert.equal(meta.prop('og:url'), `${SITE_URL}/work/law/`);
   assert.equal(meta.prop('og:image'), `${SITE_URL}/assets/og/work-law.jpg`);
+  assert.equal(meta.prop('og:image:width'), '1200');
+  assert.equal(meta.prop('og:image:height'), '630');
+  assert.equal(meta.prop('og:image:type'), 'image/jpeg');
   assert.match(meta.prop('og:image:alt') || '', /المحامين|القانونية/);
+  assert.equal(meta.name('twitter:card'), 'summary_large_image');
+  assert.equal(meta.name('twitter:title'), 'رقيم | تصميم وتسويق للمحامين والمكاتب القانونية');
+  assert.equal(meta.name('twitter:description'), 'نصنع حضورًا بصريًا احترافيًا للمحامين والمكاتب القانونية من خلال التصميم والهويات البصرية والتسويق الرقمي.');
+  assert.equal(meta.name('twitter:image'), `${SITE_URL}/assets/og/work-law.jpg`);
+  assert.match(meta.name('twitter:image:alt') || '', /المحامين|القانونية/);
+  const homeMeta = parseMeta((await getPage('/')).text);
+  assert.notEqual(meta.prop('og:image'), homeMeta.prop('og:image'), 'law page uses its own non-homepage OG image');
   const res = await fetch(base + '/assets/og/work-law.jpg');
   assert.equal(res.status, 200);
   assert.match(res.headers.get('content-type') || '', /image\/jpeg/);
+  const info = await sharp(Buffer.from(await res.arrayBuffer())).metadata();
+  assert.equal(info.width, 1200);
+  assert.equal(info.height, 630);
 });
 
 test('Open Graph preview images are 1200x630, unique, HTTPS-addressable and not favicons', async () => {
@@ -492,7 +509,9 @@ test('legacy hash routes remain supported by main.js and work cards link to craw
   assert.match(mainJs, /a\[data-work-id\], a\[href\^="#work\/"\]/);
   assert.match(mainJs, /location\.hash/);
   assert.match(mainJs, /addEventListener\('hashchange'/);
-  assert.match(mainJs, /lastHandledHash/);
+  assert.match(mainJs, /lastHandledRoute/);
+  assert.match(mainJs, /openWorkRoute/);
+  assert.match(mainJs, /\/work\/' \+ cat\.id \+ '\/'/);
 });
 
 test('production smoke-test readiness script passes against the local test server', async () => {

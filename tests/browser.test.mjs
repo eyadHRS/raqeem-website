@@ -82,15 +82,16 @@ browserTest('home page functionality: work grid, overlay open/close, menu access
   const firstHref = await page.$eval('#workList .work-item__link', (a) => a.getAttribute('href'));
   assert.equal(firstHref, '/work/law/');
 
-  // Open overlay from real href card, hash stays backward compatible
+  // Open overlay from real href card under its canonical URL; no hash URL.
   await page.click('#workList .work-item__link');
   await page.waitForSelector('#project.is-open', { timeout: 3000 });
-  assert.equal(await page.evaluate(() => location.hash), '#work/law');
+  assert.equal(await page.evaluate(() => location.pathname), '/work/law/');
+  assert.equal(await page.evaluate(() => location.hash), '');
   assert.equal(await page.$eval('#projectTitle', (el) => el.textContent.trim()), 'محاماة');
   assert.equal(await page.$eval('#project', (el) => el.getAttribute('aria-hidden')), 'false');
 
   await page.keyboard.press('Escape');
-  await page.waitForFunction(() => !document.querySelector('#project').classList.contains('is-open'), { timeout: 3000 });
+  await page.waitForFunction(() => !document.querySelector('#project').classList.contains('is-open') && location.pathname === '/', { timeout: 3000 });
   assert.equal(await page.$eval('#project', (el) => el.getAttribute('aria-hidden')), 'true');
 
   // Menu opens/closes with Escape and updates aria-expanded
@@ -101,21 +102,27 @@ browserTest('home page functionality: work grid, overlay open/close, menu access
   await page.waitForFunction(() => !document.querySelector('#menuOverlay').classList.contains('is-open'));
   assert.equal(await page.$eval('#menuBtn', (el) => el.getAttribute('aria-expanded')), 'false');
 
-  // Same-document hashchange updates legacy hash routes without reload
+  // Same-document hashchange updates legacy hash routes without reload and normalizes canonical URLs
   await page.evaluate(() => { location.hash = '#work/medical'; });
   await page.waitForFunction(() => document.querySelector('#project').classList.contains('is-open') && document.querySelector('#projectTitle').textContent.trim() === 'طبي', { timeout: 3000 });
+  assert.equal(await page.evaluate(() => location.pathname), '/work/medical/');
+  assert.equal(await page.evaluate(() => location.hash), '');
   await page.evaluate(() => { location.hash = '#work/carousels/0'; });
   await page.waitForFunction(() => document.querySelector('#projectTitle').textContent.trim() === 'كاروسيلات' && !!document.querySelector('.carousel'), { timeout: 3000 });
+  assert.equal(await page.evaluate(() => location.pathname), '/work/carousels/');
+  assert.equal(await page.evaluate(() => location.hash), '#work/carousels/0');
 
   // Below-fold process section is initialized lazily and renders its artwork
   assert.equal(await page.$$eval('#process .pstage__art img', (els) => els.length), 0, 'process art deferred before scroll');
   await page.evaluate(() => document.querySelector('#process').scrollIntoView());
   await page.waitForFunction(() => document.querySelectorAll('#process .pstage__art img').length === 5, { timeout: 3000 });
 
-  // Legacy hash deep link still opens the overlay on a fresh load
+  // Legacy hash deep link still opens the overlay on a fresh load and normalizes to the canonical path
   await page.goto(serverReady.base + '/#work/medical', { waitUntil: 'networkidle0' });
   await page.waitForSelector('#project.is-open', { timeout: 3000 });
   assert.equal(await page.$eval('#projectTitle', (el) => el.textContent.trim()), 'طبي');
+  assert.equal(await page.evaluate(() => location.pathname), '/work/medical/');
+  assert.equal(await page.evaluate(() => location.hash), '');
 
   // Legacy carousel project hash (fresh document load, as a shared link would)
   await page.goto('about:blank');
@@ -123,11 +130,50 @@ browserTest('home page functionality: work grid, overlay open/close, menu access
   await page.waitForSelector('#project.is-open', { timeout: 3000 });
   assert.equal(await page.$eval('#projectTitle', (el) => el.textContent.trim()), 'كاروسيلات');
   assert.ok((await page.$('.carousel')) !== null);
+  assert.equal(await page.evaluate(() => location.pathname), '/work/carousels/');
+  assert.equal(await page.evaluate(() => location.hash), '#work/carousels/0');
 
   // Analytics disabled => no third-party requests, no gtag
   assert.deepEqual(externalRequests, [], 'no third-party requests while GA ID is unset');
   assert.equal(await page.evaluate(() => window.RAQEEM_ANALYTICS_ID), '');
   assert.equal(await page.evaluate(() => typeof window.gtag), 'undefined');
+  assert.deepEqual(errors, [], 'no console/page errors');
+  assert.deepEqual(await page.evaluate(() => window.__cspViolations), [], 'no CSP violations');
+  await page.close();
+});
+
+browserTest('law page navigation stays on the canonical URL, opens the actual law page, and shares metadata correctly', async () => {
+  const { page, errors } = await newPage({ width: 1280, height: 900 });
+
+  // Homepage card click opens the overlay while putting the browser on the canonical law URL.
+  await page.goto(serverReady.base + '/', { waitUntil: 'networkidle0' });
+  await page.evaluate(() => document.querySelector('#work').scrollIntoView());
+  await page.waitForSelector('#workList .work-item__link', { timeout: 3000 });
+  await page.click('#workList .work-item__link');
+  await page.waitForSelector('#project.is-open', { timeout: 3000 });
+  assert.equal(await page.evaluate(() => location.pathname), '/work/law/');
+  assert.equal(await page.evaluate(() => location.hash), '');
+
+  // Reloading or sharing that URL serves the actual law page directly.
+  await page.reload({ waitUntil: 'networkidle0' });
+  assert.equal(new URL(page.url()).pathname, '/work/law/');
+  assert.equal(await page.$eval('h1', (el) => el.textContent.trim()), 'محاماة');
+  assert.equal(await page.$eval('link[rel="canonical"]', (el) => el.getAttribute('href')), 'https://raqeem-website.pages.dev/work/law/');
+  assert.equal(await page.$eval('meta[property="og:url"]', (el) => el.getAttribute('content')), 'https://raqeem-website.pages.dev/work/law/');
+  assert.equal(await page.$eval('meta[property="og:image"]', (el) => el.getAttribute('content')), 'https://raqeem-website.pages.dev/assets/og/work-law.jpg');
+  assert.equal(await page.$eval('meta[name="twitter:image"]', (el) => el.getAttribute('content')), 'https://raqeem-website.pages.dev/assets/og/work-law.jpg');
+
+  // Law page interactive-viewer CTA opens the overlay on home but normalizes back to canonical URL.
+  await page.click('.archive-actions .btn');
+  await page.waitForSelector('#project.is-open', { timeout: 3000 });
+  await page.waitForFunction(() => location.pathname === '/work/law/' && location.hash === '', { timeout: 3000 });
+  assert.equal(await page.$eval('#projectTitle', (el) => el.textContent.trim()), 'محاماة');
+
+  // Direct canonical navigation serves the law page directly.
+  await page.goto(serverReady.base + '/work/law/', { waitUntil: 'networkidle0' });
+  assert.equal(await page.$eval('h1', (el) => el.textContent.trim()), 'محاماة');
+  assert.equal(new URL(page.url()).pathname, '/work/law/');
+
   assert.deepEqual(errors, [], 'no console/page errors');
   assert.deepEqual(await page.evaluate(() => window.__cspViolations), [], 'no CSP violations');
   await page.close();
