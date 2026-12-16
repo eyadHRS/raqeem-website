@@ -239,6 +239,13 @@
         menuBtn.addEventListener('click', function () {
             menuOpen ? closeMenu() : openMenu();
         });
+
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && menuOpen) {
+                closeMenu();
+                menuBtn.focus();
+            }
+        });
     }
 
     function openMenu() {
@@ -278,6 +285,7 @@
         document.addEventListener('click', function (e) {
             var a = e.target.closest('a[href^="#"]');
             if (!a) return;
+            if (a.classList.contains('skip-link')) return;
             var href = a.getAttribute('href');
             if (!href || href === '#') return;
             if (href.indexOf('#work/') === 0) return; // handled by overlay
@@ -522,7 +530,8 @@
         DATA.forEach(function (cat) {
             var item = make('article', 'work-item');
             var link = make('a', 'work-item__link');
-            link.href = '#work/' + cat.id;
+            link.href = '/work/' + cat.id + '/';
+            link.setAttribute('data-work-id', cat.id);
             link.setAttribute('aria-label', 'فتح أعمال ' + cat.title);
 
             var stackOpts = {
@@ -559,6 +568,8 @@
         window.addEventListener('resize', function () { touchCacheDirty = true; });
         window.addEventListener('load', function () { touchCacheDirty = true; });
         window.setTimeout(function () { touchCacheDirty = true; }, 700);
+        touchCacheDirty = true;
+        updateTouchFocus();
     }
 
     /* ------------------------------------------------------------------
@@ -925,6 +936,7 @@
     var overlay = { open: false, cat: null, level: null, projectIndex: null, cleanup: null, relayout: null };
     var projectEl, projectBody, projectTitle, projectCounter, projectBack, projectClose, projectProgress;
     var dragMoved = false;
+    var lastHandledHash = null;
 
     function initOverlay() {
         projectEl = $('#project');
@@ -952,9 +964,10 @@
             if (e.key === 'Escape') closeProject();
         });
 
-        // Delegated click for project links
+        // Delegated click for project links (real /work/<id>/ links open the
+        // in-page overlay on the home page; hash links stay supported).
         document.addEventListener('click', function (e) {
-            var a = e.target.closest('a[href^="#work/"]');
+            var a = e.target.closest('a[data-work-id], a[href^="#work/"]');
             if (!a) return;
             e.preventDefault();
             if (dragMoved) return;
@@ -962,10 +975,16 @@
             var r = stack.getBoundingClientRect();
             projectEl.style.setProperty('--ox', ((r.left + r.width / 2) / window.innerWidth * 100).toFixed(2) + '%');
             projectEl.style.setProperty('--oy', ((r.top + r.height / 2) / window.innerHeight * 100).toFixed(2) + '%');
-            handleHash(a.getAttribute('href'), true);
+            var hash = a.getAttribute('data-work-id')
+                ? '#work/' + a.getAttribute('data-work-id')
+                : a.getAttribute('href');
+            handleHash(hash, true);
         });
 
         window.addEventListener('popstate', function () {
+            handleHash(location.hash, false);
+        });
+        window.addEventListener('hashchange', function () {
             handleHash(location.hash, false);
         });
 
@@ -979,13 +998,17 @@
     }
 
     function handleHash(hash, push) {
-        var m = /^#work\/([^/]+)(?:\/(\d+))?$/.exec(hash || '');
+        var normalized = hash || '';
+        if (!push && normalized === lastHandledHash) return;
+        lastHandledHash = normalized;
+
+        var m = /^#work\/([^/]+)(?:\/(\d+))?$/.exec(normalized);
         if (!m) { closeProject(); return; }
 
         var cat = byId[m[1]];
         if (!cat) { closeProject(); return; }
 
-        if (push) history.pushState({ rq: true }, '', hash);
+        if (push) history.pushState({ rq: true }, '', normalized);
 
         if (!overlay.open || overlay.cat !== cat) openProject(cat);
 
@@ -1232,6 +1255,7 @@
         clearView();
         overlay.level = 'carousel';
         overlay.projectIndex = idx;
+        setMeta(cat.title, '');
 
         var car = make('div', 'carousel');
         var viewport = make('div', 'carousel__viewport');
@@ -1423,6 +1447,26 @@
        INIT
     ------------------------------------------------------------------ */
 
+    // Defer below-fold setup until it is close to the viewport (or immediately
+    // when reduced motion / IntersectionObserver is unavailable).
+    function initWhenNear(target, fn, rootMargin) {
+        if (!target) return;
+        if (reduceMotion || !('IntersectionObserver' in window)) { fn(); return; }
+        var done = false;
+        var io = new IntersectionObserver(function (entries) {
+            for (var i = 0; i < entries.length; i++) {
+                if (entries[i].isIntersecting) {
+                    if (done) return;
+                    done = true;
+                    io.disconnect();
+                    fn();
+                    return;
+                }
+            }
+        }, { rootMargin: rootMargin || '150px 0px' });
+        io.observe(target);
+    }
+
     function init() {
         applyBidi();
         initSmoothScroll();
@@ -1431,8 +1475,8 @@
         initAnchors();
         initLineDelays();
         initReveal();
-        initWork();
-        initProcess();
+        initWhenNear($('#workList'), initWork, '150px 0px');
+        initWhenNear($('#process'), initProcess, '250px 0px');
         initOverlay();
         initMotion();
         initYear();

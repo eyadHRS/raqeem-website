@@ -4,7 +4,7 @@
 
    Output:
      assets/opt/<hash>/{t400,t800,full}.webp
-     assets/opt/site/hero-*.webp
+     assets/site/hero-*.webp
      assets/js/portfolio-opt.js   (manifest consumed by assets/js/main.js)
 
    Run from the project root after adding/replacing artwork:
@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'assets', 'opt');
-const SITE = path.join(OUT, 'site');
+const SITE = path.join(ROOT, 'assets', 'site');
 const FULL_MAX_W = 1280;
 
 const hash = (s) => crypto.createHash('md5').update(s).digest('hex').slice(0, 10);
@@ -67,7 +67,7 @@ for (const src of sources) {
 ensureDir(SITE);
 const heroSrc = path.join(ROOT, 'assets/images/Home Page.png');
 const heroMeta = await sharp(heroSrc).metadata();
-const heroWidths = [900, 1400, heroMeta.width];
+const heroWidths = [480, 720, 900, 1400, heroMeta.width];
 const heroOut = {};
 for (const w of heroWidths) {
   const p = path.join(SITE, 'hero-' + w + '.webp');

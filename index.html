@@ -3,16 +3,18 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <meta name="color-scheme" content="light">
 
     <!-- ===== Primary Meta ===== -->
     <title>رقيم | التصميم والتسويق الرقمي</title>
-    <meta name="title" content="رقيم | التصميم والتسويق الرقمي">
     <meta name="description" content="رقيم شركة متخصصة في التصميم والتسويق الرقمي، تقدم حلولًا إبداعية لتصميم محتوى التواصل الاجتماعي، والتصاميم الإعلانية والحملات الرقمية، والمطبوعات، لبناء حضور بصري احترافي للعلامات التجارية.">
     <meta name="keywords" content="تصميم وتسويق رقمي, هوية بصرية, تصميم جرافيك, تصميم سوشيال ميديا, مونتاج فيديو, استراتيجية تسويق, تصميم مطبوعات, السعودية, الإمارات, رقيم">
     <meta name="author" content="رقيم | Raqeem">
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
     <meta name="theme-color" content="#0F5132">
     <link rel="canonical" href="https://raqeem-website.pages.dev/">
+    <!-- google-site-verification -->
 
     <!-- ===== Open Graph ===== -->
     <meta property="og:type" content="website">
@@ -20,18 +22,27 @@
     <meta property="og:title" content="رقيم | التصميم والتسويق الرقمي">
     <meta property="og:description" content="رقيم شركة متخصصة في التصميم والتسويق الرقمي، تقدم حلولًا إبداعية لتصميم محتوى التواصل الاجتماعي، والتصاميم الإعلانية والحملات الرقمية، والمطبوعات، لبناء حضور بصري احترافي للعلامات التجارية.">
     <meta property="og:url" content="https://raqeem-website.pages.dev/">
-    <meta property="og:image" content="https://raqeem-website.pages.dev/assets/images/%D9%84%D9%88%D8%AC%D9%88-03.png">
+    <meta property="og:image" content="https://raqeem-website.pages.dev/assets/og/home.jpg">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="رقيم | التصميم والتسويق الرقمي">
     <meta property="og:locale" content="ar_SA">
 
     <!-- ===== Twitter Card ===== -->
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="رقيم | التصميم والتسويق الرقمي">
     <meta name="twitter:description" content="رقيم شركة متخصصة في التصميم والتسويق الرقمي، تقدم حلولًا إبداعية لتصميم محتوى التواصل الاجتماعي، والتصاميم الإعلانية والحملات الرقمية، والمطبوعات، لبناء حضور بصري احترافي للعلامات التجارية.">
-    <meta name="twitter:image" content="https://raqeem-website.pages.dev/assets/images/%D9%84%D9%88%D8%AC%D9%88-03.png">
+    <meta name="twitter:image" content="https://raqeem-website.pages.dev/assets/og/home.jpg">
+    <meta name="twitter:image:alt" content="رقيم | التصميم والتسويق الرقمي">
 
-    <!-- ===== Favicon ===== -->
-    <link rel="icon" type="image/png" href="assets/icons/Icon.png">
-    <link rel="apple-touch-icon" href="assets/icons/Icon.png">
+    <!-- ===== Favicon & App Icons ===== -->
+    <link rel="icon" type="image/png" href="assets/icons/Icon.png" sizes="500x500">
+    <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png" sizes="180x180">
+    <link rel="manifest" href="/site.webmanifest">
+
+    <!-- ===== LCP Hero Image Preload ===== -->
+    <link rel="preload" as="image" type="image/webp" href="assets/site/hero-720.webp" imagesrcset="assets/site/hero-480.webp 480w, assets/site/hero-720.webp 720w, assets/site/hero-900.webp 900w, assets/site/hero-1400.webp 1400w, assets/site/hero-1854.webp 1854w" imagesizes="(max-width: 780px) 90vw, 60vw" fetchpriority="high">
 
     <!-- ===== Fonts Preload (woff2) ===== -->
     <link rel="preload" href="assets/font/thmanya/desplay/woff2/thmanyahserifdisplay-Black.woff2" as="font" type="font/woff2" crossorigin>
@@ -46,35 +57,60 @@
         </style>
     </noscript>
 
-    <!-- ===== Schema.org Organization ===== -->
+    <!-- ===== Schema.org Organization + WebSite ===== -->
     <script type="application/ld+json">
     {
         "@context": "https://schema.org",
-        "@type": "Organization",
-        "name": "رقيم | Raqeem",
-        "url": "https://raqeem-website.pages.dev/",
-        "logo": "https://raqeem-website.pages.dev/assets/images/%D9%84%D9%88%D8%AC%D9%88-01.png",
-        "description": "وكالة تسويق رقمي متخصصة في الهوية البصرية، التصميم الجرافيكي، تصميم السوشيال ميديا، مونتاج الفيديو واستراتيجيات التسويق.",
-        "email": "raqeem.agency@gmail.com",
-        "telephone": "+201225842774",
-        "sameAs": [
-            "https://www.instagram.com/raqeem.agency/",
-            "https://www.facebook.com/raqeem.agency",
-            "http://www.tiktok.com/@raqeem.marketing.agency",
-            "https://www.linkedin.com/company/raqeem-agency"
-        ],
-        "areaServed": ["SA", "AE"]
+        "@graph": [
+            {
+                "@type": "Organization",
+                "@id": "https://raqeem-website.pages.dev/#organization",
+                "name": "رقيم | Raqeem",
+                "alternateName": "رقيم",
+                "url": "https://raqeem-website.pages.dev/",
+                "logo": {
+                    "@type": "ImageObject",
+                    "url": "https://raqeem-website.pages.dev/assets/images/%D9%84%D9%88%D8%AC%D9%88-01.png"
+                },
+                "description": "وكالة تسويق رقمي متخصصة في الهوية البصرية، التصميم الجرافيكي، تصميم السوشيال ميديا، مونتاج الفيديو واستراتيجيات التسويق.",
+                "email": "raqeem.agency@gmail.com",
+                "telephone": "+201225842774",
+                "sameAs": [
+                    "https://www.instagram.com/raqeem.agency/",
+                    "https://www.facebook.com/raqeem.agency",
+                    "https://www.tiktok.com/@raqeem.marketing.agency",
+                    "https://www.linkedin.com/company/raqeem-agency"
+                ],
+                "areaServed": [
+                    { "@type": "Country", "name": "SA" },
+                    { "@type": "Country", "name": "AE" }
+                ]
+            },
+            {
+                "@type": "WebSite",
+                "@id": "https://raqeem-website.pages.dev/#website",
+                "url": "https://raqeem-website.pages.dev/",
+                "name": "رقيم | Raqeem",
+                "inLanguage": "ar",
+                "publisher": { "@id": "https://raqeem-website.pages.dev/#organization" }
+            }
+        ]
     }
     </script>
 </head>
 
 <body>
 
+    <a class="skip-link" href="#main">تخطَّ إلى المحتوى</a>
+
     <!-- ===== Navigation ===== -->
     <header class="nav" id="nav">
         <div class="nav__inner">
             <a class="nav__brand" href="#hero" aria-label="رقيم — الرئيسية">
-                <img src="assets/images/لوجو-03.png" alt="رقيم | Raqeem" width="164" height="40" fetchpriority="high">
+                <picture>
+                    <source type="image/webp" srcset="assets/site/logo-03.webp">
+                    <img src="assets/images/لوجو-03.png" alt="رقيم | Raqeem" width="164" height="40" fetchpriority="high">
+                </picture>
             </a>
             <button class="nav__toggle" id="menuBtn" type="button" aria-expanded="false" aria-controls="menuOverlay">
                 <span class="nav__toggle-txt nav__toggle-txt--open">القائمة</span>
@@ -103,7 +139,7 @@
                 </div>
                 <div class="menu__socials" aria-label="تابعنا على">
                     <a href="https://www.instagram.com/raqeem.agency/" target="_blank" rel="noopener noreferrer" aria-label="انستغرام">Instagram</a>
-                    <a href="http://www.tiktok.com/@raqeem.marketing.agency" target="_blank" rel="noopener noreferrer" aria-label="تيك توك">TikTok</a>
+                    <a href="https://www.tiktok.com/@raqeem.marketing.agency" target="_blank" rel="noopener noreferrer" aria-label="تيك توك">TikTok</a>
                     <a href="https://www.facebook.com/raqeem.agency" target="_blank" rel="noopener noreferrer" aria-label="فيسبوك">Facebook</a>
                     <a href="https://www.linkedin.com/company/raqeem-agency" target="_blank" rel="noopener noreferrer" aria-label="لينكد إن">LinkedIn</a>
                 </div>
@@ -119,8 +155,8 @@
         <section class="hero" id="hero">
             <div class="hero__visual reveal">
                 <picture>
-                    <source type="image/webp" srcset="assets/opt/site/hero-900.webp 900w, assets/opt/site/hero-1400.webp 1400w, assets/opt/site/hero-1854.webp 1854w" sizes="(max-width: 780px) 90vw, 60vw">
-                    <img src="assets/images/Home Page.png" alt="أعمال رقيم" width="1854" height="801" fetchpriority="high" decoding="async">
+                    <source type="image/webp" srcset="assets/site/hero-480.webp 480w, assets/site/hero-720.webp 720w, assets/site/hero-900.webp 900w, assets/site/hero-1400.webp 1400w, assets/site/hero-1854.webp 1854w" sizes="(max-width: 780px) 90vw, 60vw">
+                    <img src="assets/images/Home Page.png" alt="أعمال رقيم" width="1854" height="801" fetchpriority="high" decoding="sync">
                 </picture>
             </div>
             <div class="hero__grid">
@@ -148,7 +184,17 @@
                 <p class="section-note">كل تصنيف يمكن فتحه لاستعراض مجموعة كاملة من الأعمال.</p>
             </header>
             <div class="work-list" id="workList">
-                <noscript><p class="work-list__fallback">يجب تفعيل JavaScript لعرض الأعمال.</p></noscript>
+                <noscript>
+                    <p class="work-list__fallback">تصفّح أعمالنا حسب التصنيف:</p>
+                    <ul class="work-list__fallback-links">
+                        <li><a href="/work/law/">محاماة</a></li>
+                        <li><a href="/work/ads/">تصاميم إعلانية</a></li>
+                        <li><a href="/work/reels/">صور مصغرة ريلز</a></li>
+                        <li><a href="/work/medical/">طبي</a></li>
+                        <li><a href="/work/personal/">بيرسونال براندينج</a></li>
+                        <li><a href="/work/carousels/">كاروسيلات</a></li>
+                    </ul>
+                </noscript>
             </div>
         </section>
 
@@ -180,26 +226,26 @@
                     <ul class="services__primary">
                         <li class="service-item reveal">
                             <span class="service-item__num">01</span>
-                            <span class="service-item__name">تصميم المحتوى والسوشيال ميديا</span>
+                            <a class="service-item__name" href="/services/social-media-content/">تصميم المحتوى والسوشيال ميديا</a>
                             <span class="service-item__desc" data-bidi>نبني نظامًا بصريًا للمحتوى، لا مجموعة منشورات منفصلة. من الـArt Direction والـVisual Hierarchy إلى الصورة والـTypography؛ ليبقى حضور العلامة متّسقًا، واضحًا وقابلًا للتذكّر.</span>
                         </li>
                         <li class="service-item reveal">
                             <span class="service-item__num">02</span>
-                            <span class="service-item__name">التصاميم الإعلانية والحملات الرقمية</span>
+                            <a class="service-item__name" href="/services/advertising-design/">التصاميم الإعلانية والحملات الرقمية</a>
                             <span class="service-item__desc" data-bidi>نحوّل الرسالة التسويقية إلى فكرة بصرية قادرة على لفت الانتباه وتوصيل المعنى. نختار الـConcept والتكوين والأسلوب وفق الجمهور والمنصة وهدف الحملة، لا وفق ما يبدو جميلًا فقط.</span>
                         </li>
                         <li class="service-item reveal">
                             <span class="service-item__num">03</span>
-                            <span class="service-item__name">تصميم المطبوعات</span>
+                            <a class="service-item__name" href="/services/print-design/">تصميم المطبوعات</a>
                             <span class="service-item__desc" data-bidi>ننقل الهوية من الشاشة إلى المطبوع مع عناية بالتفاصيل، الـGrid، التسلسل البصري والخامات ومتطلبات الإنتاج؛ ليبقى المنتج النهائي بنفس مستوى العلامة.</span>
                         </li>
                     </ul>
                     <div class="services__secondary">
                         <p class="services__secondary-label">قدرات إضافية</p>
                         <ul>
-                            <li>إدارة صفحات التواصل</li>
-                            <li>الهوية البصرية</li>
-                            <li>المونتاج</li>
+                            <li><a href="/services/social-media-management/">إدارة صفحات التواصل</a></li>
+                            <li><a href="/services/visual-identity/">الهوية البصرية</a></li>
+                            <li><a href="/services/video-editing/">المونتاج</a></li>
                         </ul>
                     </div>
                 </div>
@@ -321,7 +367,10 @@
     <footer class="footer">
         <div class="footer__top">
             <div class="footer__brand">
-                <img src="assets/images/لوجو-01.png" alt="رقيم | Raqeem" width="200" height="150" loading="lazy">
+                <picture>
+                    <source type="image/webp" srcset="assets/site/logo-01.webp">
+                    <img src="assets/images/لوجو-01.png" alt="رقيم | Raqeem" width="200" height="150" loading="lazy">
+                </picture>
                 <p>رقيم شركة متخصصة في التصميم والتسويق الرقمي، تساعد العلامات التجارية على بناء حضور بصري احترافي ومؤثر.</p>
             </div>
             <nav class="footer__col" aria-label="روابط سريعة">
@@ -337,11 +386,11 @@
             <nav class="footer__col" aria-label="خدماتنا">
                 <h3 class="footer__title">خدماتنا</h3>
                 <ul>
-                    <li><a href="#services">تصميم السوشيال ميديا</a></li>
-                    <li><a href="#services">تصميم المطبوعات</a></li>
-                    <li><a href="#services">التصاميم الإعلانية والحملات</a></li>
-                    <li><a href="#services">الهوية البصرية</a></li>
-                    <li><a href="#services">المونتاج</a></li>
+                    <li><a href="/services/social-media-content/">تصميم السوشيال ميديا</a></li>
+                    <li><a href="/services/print-design/">تصميم المطبوعات</a></li>
+                    <li><a href="/services/advertising-design/">التصاميم الإعلانية والحملات</a></li>
+                    <li><a href="/services/visual-identity/">الهوية البصرية</a></li>
+                    <li><a href="/services/video-editing/">المونتاج</a></li>
                 </ul>
             </nav>
             <div class="footer__col">
@@ -352,7 +401,7 @@
                 </ul>
                 <div class="footer__socials" aria-label="تابعنا على">
                     <a href="https://www.instagram.com/raqeem.agency/" target="_blank" rel="noopener noreferrer">Instagram</a>
-                    <a href="http://www.tiktok.com/@raqeem.marketing.agency" target="_blank" rel="noopener noreferrer">TikTok</a>
+                    <a href="https://www.tiktok.com/@raqeem.marketing.agency" target="_blank" rel="noopener noreferrer">TikTok</a>
                     <a href="https://www.facebook.com/raqeem.agency" target="_blank" rel="noopener noreferrer">Facebook</a>
                     <a href="https://www.linkedin.com/company/raqeem-agency" target="_blank" rel="noopener noreferrer">LinkedIn</a>
                 </div>
@@ -388,5 +437,7 @@
     <script src="assets/js/portfolio-data.js" defer></script>
     <script src="assets/js/portfolio-opt.js" defer></script>
     <script src="assets/js/main.js" defer></script>
+    <script src="assets/js/analytics-config.js" defer></script>
+    <script src="assets/js/analytics.js" defer></script>
 </body>
 </html>

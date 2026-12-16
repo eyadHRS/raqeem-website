@@ -1,0 +1,20 @@
+{
+  "name": "raqeem-website",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Raqeem — static Arabic website with prerendered service and portfolio routes",
+  "type": "module",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "pretest": "node tools/build.mjs",
+    "generate:assets": "node tools/generate-brand-assets.mjs",
+    "generate:fonts": "node tools/subset-fonts.mjs",
+    "test": "node --test --test-concurrency=1 tests/*.test.mjs",
+    "smoke": "node tools/smoke.mjs"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^26.2.0",
+    "sharp": "^0.35.6",
+    "subset-font": "^2.10.0"
+  }
+}
