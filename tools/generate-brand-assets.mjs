@@ -56,20 +56,15 @@ function bgSvg({ variant = 'standard' } = {}) {
       <rect x="78" y="580" width="420" height="2" fill="${GREEN}" opacity="0.35"/>
     </svg>`;
   }
-  if (variant === 'portfolio') {
-    // Centered 630x630 safe area: all essential content stays inside the square
-    // that WhatsApp may show during initial preview rendering.
+  if (variant === 'law') {
     return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630">
       <rect width="1200" height="630" fill="${PAPER}"/>
-      <rect x="285" y="0" width="630" height="630" fill="${GREEN}"/>
-      <rect x="78" y="96" width="2" height="438" fill="${GREEN}" opacity="0.35"/>
-      <rect x="1120" y="96" width="2" height="438" fill="${GREEN}" opacity="0.35"/>
-      <rect x="78" y="70" width="120" height="2" fill="${GREEN}" opacity="0.35"/>
-      <rect x="1002" y="70" width="120" height="2" fill="${GREEN}" opacity="0.35"/>
-      <rect x="128" y="500" width="14" height="14" fill="${GREEN}" transform="rotate(45 135 507)"/>
-      <rect x="152" y="524" width="14" height="14" fill="${GREEN}" transform="rotate(45 159 531)"/>
-      <rect x="1058" y="500" width="14" height="14" fill="${GREEN}" transform="rotate(45 1065 507)"/>
-      <rect x="1034" y="524" width="14" height="14" fill="${GREEN}" transform="rotate(45 1041 531)"/>
+      <rect x="36" y="36" width="472" height="558" fill="${PAPER2}"/>
+      <rect x="36" y="36" width="4" height="558" fill="${GREEN}"/>
+      <rect x="560" y="100" width="560" height="2" fill="${GREEN}" opacity="0.45"/>
+      <rect x="560" y="510" width="180" height="2" fill="${GREEN}" opacity="0.45"/>
+      <rect x="1080" y="520" width="16" height="16" fill="${GREEN}" transform="rotate(45 1088 528)"/>
+      <rect x="1108" y="548" width="16" height="16" fill="${GREEN}" transform="rotate(45 1116 556)"/>
     </svg>`;
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630">
@@ -93,43 +88,11 @@ async function getLogo() {
   return trimmed;
 }
 
-/* Re-color the existing logo alpha mask with the brand paper color for green fields. */
-async function getPaperLogo(width) {
-  const trimmed = await getLogo();
-  const { data, info } = await sharp(trimmed)
-    .resize({ width, withoutEnlargement: false })
-    .ensureAlpha()
-    .raw()
-    .toBuffer({ resolveWithObject: true });
-  const out = Buffer.alloc(info.width * info.height * 4);
-  for (let i = 0; i < data.length; i += 4) {
-    out[i] = 242;
-    out[i + 1] = 239;
-    out[i + 2] = 232;
-    out[i + 3] = data[i + 3];
-  }
-  const buf = await sharp(out, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer();
-  return { buf, w: info.width, h: info.height };
-}
+const PORTFOLIO_JPEG = { quality: 84, mozjpeg: true, chromaSubsampling: '4:4:4' };
 
-async function makeOg(name, { variant = 'standard', artwork = null, artworkBox = { left: 84, top: 84, width: 342, height: 462 }, artworkBg = { r: 233, g: 229, b: 219, alpha: 1 } } = {}) {
+async function makeOg(name, { variant = 'standard', artwork = null, artworkBox = { left: 84, top: 84, width: 342, height: 462 }, artworkBg = { r: 233, g: 229, b: 219, alpha: 1 }, jpeg = { quality: 88, mozjpeg: true, chromaSubsampling: '4:4:4' } } = {}) {
   const canvas = sharp(Buffer.from(bgSvg({ variant }))).png();
   const layers = [];
-
-  if (variant === 'portfolio') {
-    if (!artwork) throw new Error(`portfolio OG ${name} requires artwork`);
-    const logo = await getPaperLogo(320);
-    const art = await sharp(artwork)
-      .resize({ width: 300, height: 375, fit: 'contain', background: artworkBg })
-      .png().toBuffer();
-    const artMeta = await sharp(art).metadata();
-    const gap = 18;
-    const top = Math.round((630 - (logo.h + gap + artMeta.height)) / 2);
-    layers.push({ input: logo.buf, left: Math.round(600 - logo.w / 2), top });
-    layers.push({ input: art, left: Math.round(600 - artMeta.width / 2), top: top + logo.h + gap });
-    await canvas.composite(layers).jpeg({ quality: 88, mozjpeg: true, chromaSubsampling: '4:4:4' }).toFile(path.join(OG_DIR, name));
-    return;
-  }
 
   if (artwork) {
     const box = artworkBox;
@@ -150,13 +113,17 @@ async function makeOg(name, { variant = 'standard', artwork = null, artworkBox =
     const logo = await sharp(await getLogo()).resize({ width: 360, withoutEnlargement: false }).png().toBuffer();
     const m = await sharp(logo).metadata();
     layers.push({ input: logo, left: 720 + Math.round((360 - m.width) / 2), top: 54 + Math.round((240 - m.height) / 2) });
+  } else if (variant === 'law') {
+    const logo = await sharp(await getLogo()).resize({ width: 380, withoutEnlargement: false }).png().toBuffer();
+    const m = await sharp(logo).metadata();
+    layers.push({ input: logo, left: 560 + Math.round((560 - m.width) / 2), top: 100 + Math.round((410 - m.height) / 2) });
   } else {
     const logo = await sharp(await getLogo()).resize({ width: 420, withoutEnlargement: false }).png().toBuffer();
     const m = await sharp(logo).metadata();
     layers.push({ input: logo, left: 640 + Math.round((420 - m.width) / 2), top: 205 + Math.round((220 - m.height) / 2) });
   }
 
-  await canvas.composite(layers).jpeg({ quality: 88, mozjpeg: true, chromaSubsampling: '4:4:4' }).toFile(path.join(OG_DIR, name));
+  await canvas.composite(layers).jpeg(jpeg).toFile(path.join(OG_DIR, name));
 }
 
 /* Resolve artwork files */
@@ -181,14 +148,15 @@ async function main() {
     if (!BY_ID[id]) continue;
     if (id === 'law') {
       // Dedicated legal-sector composition using an existing law portfolio artwork
-      // (professional lawyer portrait) in the square-crop-safe portfolio layout.
+      // (professional lawyer portrait) rather than the generic cover mockup.
       await makeOg('work-law.jpg', {
-        variant: 'portfolio',
-        artwork: path.join(ROOT, 'assets', 'صور للمجالات', 'محاماة', 'Artboard 1-31.png')
+        variant: 'law',
+        artwork: path.join(ROOT, 'assets', 'صور للمجالات', 'محاماة', 'Artboard 1-31.png'),
+        artworkBox: { left: 52, top: 54, width: 440, height: 522 },
+        jpeg: PORTFOLIO_JPEG
       });
     } else {
-      // All portfolio OG images share the square-crop-safe centered layout.
-      await makeOg(`work-${id}.jpg`, { variant: 'portfolio', artwork: categoryCover(id) });
+      await makeOg(`work-${id}.jpg`, { artwork: categoryCover(id), jpeg: PORTFOLIO_JPEG });
     }
   }
 
