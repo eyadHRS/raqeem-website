@@ -260,7 +260,7 @@ test('SITE_URL override updates dist output consistently, reverts cleanly and ne
     fs.mkdirSync(path.join(tmp, 'tools'), { recursive: true });
     fs.mkdirSync(path.join(tmp, 'assets', 'js'), { recursive: true });
     fs.mkdirSync(path.join(tmp, 'privacy'), { recursive: true });
-    for (const f of ['build.mjs', 'site-data.mjs']) {
+    for (const f of ['build.mjs', 'site-data.mjs', 'seo.mjs', 'content.mjs']) {
       fs.copyFileSync(path.join(ROOT, 'tools', f), path.join(tmp, 'tools', f));
     }
     for (const f of ['portfolio-data.js', 'portfolio-opt.js']) {

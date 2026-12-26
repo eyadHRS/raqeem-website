@@ -4,18 +4,40 @@
    Business facts come only from the existing website content.
    ========================================================================== */
 
-export const SITE_URL = (process.env.SITE_URL || 'https://raqeem-website.pages.dev').replace(/\/+$/, '');
+/* Production origin: override with SITE_URL at build time (Cloudflare Pages env var).
+   Never hardcode the origin in build modules; import SITE_URL from here instead. */
+export const DEFAULT_SITE_URL = 'https://raqeem-website.pages.dev';
+export const SITE_URL = (process.env.SITE_URL || DEFAULT_SITE_URL).replace(/\/+$/, '');
+if (!/^https?:\/\/[^/\s]+$/i.test(SITE_URL)) {
+  throw new Error(`Invalid SITE_URL: ${SITE_URL}`);
+}
+
+/* Google Search Console HTML meta-tag verification token supplied for this property.
+   Committed as the default so it is always present in production HTML; can still be
+   overridden by the GOOGLE_SITE_VERIFICATION environment variable if the property changes. */
+export const DEFAULT_GOOGLE_SITE_VERIFICATION = 'C3pV8if1it5KzyFinuqG50T2gYOEA0jRk71_yGywzP8';
+export const GOOGLE_SITE_VERIFICATION = (process.env.GOOGLE_SITE_VERIFICATION || DEFAULT_GOOGLE_SITE_VERIFICATION).trim();
 
 export const BRAND = {
   name: 'رقيم | Raqeem',
   shortName: 'رقيم',
-  title: 'رقيم | التصميم والتسويق الرقمي',
-  description: 'رقيم شركة متخصصة في التصميم والتسويق الرقمي، تقدم حلولًا إبداعية لتصميم محتوى التواصل الاجتماعي، والتصاميم الإعلانية والحملات الرقمية، والمطبوعات، لبناء حضور بصري احترافي للعلامات التجارية.',
+  alternateNames: [
+    'رقيم',
+    'Raqeem',
+    'Raqeem Agency',
+    'Raqeem Marketing Agency',
+    'شركة رقيم للتسويق الرقمي',
+    'وكالة رقيم للتسويق'
+  ],
+  title: 'رقيم | Raqeem — التصميم والتسويق الرقمي',
+  description: 'رقيم (Raqeem) شركة متخصصة في التصميم والتسويق الرقمي، تقدم حلولًا إبداعية لتصميم محتوى التواصل الاجتماعي، والتصاميم الإعلانية والحملات الرقمية، والمطبوعات، لبناء حضور بصري احترافي للعلامات التجارية.',
+  orgDescription: 'وكالة تسويق رقمي متخصصة في الهوية البصرية، التصميم الجرافيكي، تصميم السوشيال ميديا، مونتاج الفيديو واستراتيجيات التسويق.',
   email: 'raqeem.agency@gmail.com',
   phoneDisplay: '+20 122 584 2774',
   phoneIntl: '201225842774',
   telephone: '+201225842774',
   whatsapp: 'https://wa.me/201225842774',
+  /* Social profiles linked from the live website footer/menu. */
   socials: [
     { label: 'Instagram', url: 'https://www.instagram.com/raqeem.agency/' },
     { label: 'TikTok', url: 'https://www.tiktok.com/@raqeem.marketing.agency' },
@@ -31,6 +53,34 @@ export const OG = {
   height: 630,
   type: 'image/jpeg'
 };
+
+/* Central SEO defaults used by tools/seo.mjs for every generated or static page. */
+export const SEO = {
+  language: 'ar',
+  direction: 'rtl',
+  locale: 'ar_SA',
+  themeColor: '#0F5132',
+  defaultOgImage: '/assets/og/home.jpg',
+  defaultOgAlt: BRAND.title,
+  twitterCard: 'summary_large_image',
+  indexRobots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+  noindexRobots: 'noindex, follow',
+  nofollowRobots: 'noindex, nofollow',
+  verification: GOOGLE_SITE_VERIFICATION
+};
+
+/* Paths that must never be indexed or included in the sitemap. */
+export const PRIVATE_PATH_PREFIXES = [
+  '/admin/',
+  '/private/',
+  '/drafts/',
+  '/draft/',
+  '/preview/',
+  '/internal/',
+  '/test/',
+  '/tmp/',
+  '/staging/'
+];
 
 /* Portfolio category copy (intros mirror assets/js/main.js SECTOR_META). */
 export const WORK_META = {
@@ -259,6 +309,35 @@ export const PRIVACY_META = {
   ogDescription: 'نوضّح في هذه الصفحة كيف يتعامل موقع رقيم مع المعلومات، والخدمات الخارجية، وحقوق الزائر المتعلقة بالخصوصية.',
   ogAlt: 'سياسة الخصوصية | رقيم'
 };
+
+/* Hand-written HTML pages managed by the build.
+   Their metadata, JSON-LD and footer service links are regenerated from this config. */
+export const STATIC_PAGES = [
+  {
+    path: '/',
+    source: 'index.html',
+    output: 'index.html',
+    title: BRAND.title,
+    description: BRAND.description,
+    ogImage: SEO.defaultOgImage,
+    ogAlt: BRAND.title,
+    ogType: 'website',
+    webPageType: 'WebPage',
+    sourceFiles: ['index.html', 'tools/site-data.mjs']
+  },
+  {
+    path: '/privacy/',
+    source: 'privacy/index.html',
+    output: 'privacy/index.html',
+    title: PRIVACY_META.title,
+    description: PRIVACY_META.description,
+    ogImage: '/assets/og/privacy.jpg',
+    ogAlt: PRIVACY_META.ogAlt,
+    ogType: 'website',
+    webPageType: 'WebPage',
+    sourceFiles: ['privacy/index.html']
+  }
+];
 
 export function getRouteList(workCategories) {
   const routes = [

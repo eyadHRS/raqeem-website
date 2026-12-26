@@ -7,6 +7,7 @@
      dist/privacy/index.html
      dist/services/<slug>/index.html
      dist/work/<category>/index.html
+     dist/<content-route>/index.html   (content/ collection, when present)
      dist/404.html
      dist/sitemap.xml
      dist/robots.txt
@@ -19,7 +20,7 @@
    Optional env vars:
      SITE_URL                     default https://raqeem-website.pages.dev
      GA_MEASUREMENT_ID            e.g. G-XXXXXXXXXX (left empty = analytics off)
-     GOOGLE_SITE_VERIFICATION     Google Search Console HTML meta token
+     GOOGLE_SITE_VERIFICATION     overrides the default Search Console token
    ========================================================================== */
 
 import fs from 'node:fs';
@@ -30,19 +31,47 @@ import {
   SITE_URL,
   BRAND,
   OG,
+  SEO,
   WORK_META,
   WORK_ORDER,
   SERVICES,
-  PRIVACY_META,
-  getRouteList
+  STATIC_PAGES
 } from './site-data.mjs';
+import {
+  DEFAULT_ROBOTS,
+  esc,
+  absUrl,
+  normalizePath,
+  truncateText,
+  buildPageGraph,
+  organizationNode,
+  serviceNode,
+  articleNode,
+  creativeWorkNode,
+  renderHead,
+  renderMetaTags,
+  renderJsonLd,
+  parsePageMeta,
+  hasSeoBlock,
+  replaceSeoBlock,
+  normalizeStaticHtml,
+  buildSitemapXml,
+  buildRobotsTxt,
+  getLastmod,
+  isPrivatePath,
+  isIndexable,
+  inferImageType,
+  workEntries,
+  getServiceImagePath,
+  serviceListMarkup
+} from './seo.mjs';
+import { discoverContent } from './content.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
 const GA_ID = (process.env.GA_MEASUREMENT_ID || '').trim();
 const GA_VALID = /^G-[A-Z0-9]{4,20}$/i.test(GA_ID) ? GA_ID : '';
 if (GA_ID && !GA_VALID) console.warn('Ignoring invalid GA_MEASUREMENT_ID:', GA_ID);
-const VERIFICATION = (process.env.GOOGLE_SITE_VERIFICATION || '').trim();
 
 /* ---------- Load existing portfolio data + optimized manifest ---------- */
 const sandbox = { window: {} };
@@ -54,65 +83,32 @@ const CATEGORIES = (sandbox.window.RAQEEM_PORTFOLIO && sandbox.window.RAQEEM_POR
 const OPT = (sandbox.window.RAQEEM_OPT && sandbox.window.RAQEEM_OPT.images) || {};
 const BY_ID = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
 
+/* ---------- Content collections (optional content/ folder) ---------- */
+const CONTENT = discoverContent(ROOT);
+for (const warning of CONTENT.warnings) console.warn('Content warning:', warning);
+const CONTENT_ITEMS = CONTENT.items;
+
 /* ---------- Helpers ---------- */
-const esc = (s) => String(s == null ? '' : s)
-  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-  .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-
 const urlPath = (p) => '/' + String(p).split('/').map(encodeURIComponent).join('/');
-const abs = (p) => SITE_URL + (p.startsWith('/') ? p : '/' + p);
 
-function jsonLd(obj) {
-  return JSON.stringify(obj, null, 2).replace(/</g, '\\u003c');
+function routeOutput(routePath) {
+  if (routePath === '/') return 'index.html';
+  if (routePath.endsWith('/')) return routePath.slice(1) + 'index.html';
+  return routePath.slice(1);
 }
 
-function orgNode() {
-  return {
-    '@type': 'Organization',
-    '@id': `${SITE_URL}/#organization`,
-    name: BRAND.name,
-    alternateName: BRAND.shortName,
-    url: `${SITE_URL}/`,
-    logo: { '@type': 'ImageObject', url: BRAND.logoUrl },
-    description: 'وكالة تسويق رقمي متخصصة في الهوية البصرية، التصميم الجرافيكي، تصميم السوشيال ميديا، مونتاج الفيديو واستراتيجيات التسويق.',
-    email: BRAND.email,
-    telephone: BRAND.telephone,
-    sameAs: BRAND.socials.map((s) => s.url),
-    areaServed: [
-      { '@type': 'Country', name: 'SA' },
-      { '@type': 'Country', name: 'AE' }
-    ]
-  };
-}
-
-function websiteNode() {
-  return {
-    '@type': 'WebSite',
-    '@id': `${SITE_URL}/#website`,
-    url: `${SITE_URL}/`,
-    name: BRAND.name,
-    inLanguage: 'ar',
-    publisher: { '@id': `${SITE_URL}/#organization` }
-  };
-}
-
-function breadcrumbNode(items) {
-  return {
-    '@type': 'BreadcrumbList',
-    '@id': `${items[items.length - 1].url}#breadcrumb`,
-    itemListElement: items.map((it, i) => ({
-      '@type': 'ListItem',
-      position: i + 1,
-      name: it.name,
-      item: it.url
-    }))
-  };
-}
-
-function verificationMeta() {
-  return VERIFICATION
-    ? `    <meta name="google-site-verification" content="${esc(VERIFICATION)}">`
-    : '';
+const REGISTRY = [];
+function registerPage(entry) {
+  const routePath = normalizePath(entry.routePath);
+  const robots = entry.robots || DEFAULT_ROBOTS;
+  const canonical = entry.canonical || absUrl(routePath);
+  REGISTRY.push({
+    ...entry,
+    routePath,
+    canonical,
+    robots,
+    indexable: isIndexable({ robots, canonical, routePath })
+  });
 }
 
 function imageMarkup(obj, alt, { sizes = '(max-width: 699px) 88vw, (max-width: 1099px) 44vw, 30vw', eager = false } = {}) {
@@ -131,63 +127,6 @@ function imageMarkup(obj, alt, { sizes = '(max-width: 699px) 88vw, (max-width: 1
   if (o.full && o.fw) set.push(urlPath(o.full) + ' ' + o.fw + 'w');
   const src = urlPath(o.t800 || o.full || obj.src);
   return `<picture><source type="image/webp" srcset="${set.join(', ')}" sizes="${sizes}"><img src="${fallback}" alt="${esc(alt)}" width="${width}" height="${height}" loading="${loading}" decoding="async"${priority}></picture>`;
-}
-
-function head({ title, description, canonicalPath, ogImagePath, ogAlt, ogType = 'website', robots, jsonLdData, extraHead = '' }) {
-  const canonical = abs(canonicalPath);
-  const ogImage = abs(ogImagePath);
-  const ld = jsonLdData ? `\n    <script type="application/ld+json">\n${jsonLd(jsonLdData)}\n    </script>` : '';
-  return `    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="referrer" content="strict-origin-when-cross-origin">
-    <meta name="color-scheme" content="light">
-
-    <!-- ===== Primary Meta ===== -->
-    <title>${esc(title)}</title>
-    <meta name="description" content="${esc(description)}">
-    <meta name="author" content="${esc(BRAND.name)}">
-    <meta name="robots" content="${esc(robots || 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1')}">
-    <meta name="theme-color" content="#0F5132">
-    <link rel="canonical" href="${esc(canonical)}">
-${verificationMeta()}
-
-    <!-- ===== Open Graph ===== -->
-    <meta property="og:type" content="${esc(ogType)}">
-    <meta property="og:site_name" content="${esc(BRAND.name)}">
-    <meta property="og:title" content="${esc(title)}">
-    <meta property="og:description" content="${esc(description)}">
-    <meta property="og:url" content="${esc(canonical)}">
-    <meta property="og:image" content="${esc(ogImage)}">
-    <meta property="og:image:type" content="${OG.type}">
-    <meta property="og:image:width" content="${OG.width}">
-    <meta property="og:image:height" content="${OG.height}">
-    <meta property="og:image:alt" content="${esc(ogAlt)}">
-    <meta property="og:locale" content="ar_SA">
-
-    <!-- ===== Twitter Card ===== -->
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="${esc(title)}">
-    <meta name="twitter:description" content="${esc(description)}">
-    <meta name="twitter:image" content="${esc(ogImage)}">
-    <meta name="twitter:image:alt" content="${esc(ogAlt)}">
-
-    <!-- ===== Icons ===== -->
-    <link rel="icon" type="image/png" href="/assets/icons/Icon.png" sizes="500x500">
-    <link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png" sizes="180x180">
-    <link rel="manifest" href="/site.webmanifest">
-
-    <!-- ===== Fonts Preload (woff2) ===== -->
-    <link rel="preload" href="/assets/font/thmanya/desplay/woff2/thmanyahserifdisplay-Black.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="preload" href="/assets/font/thmanya/text/woff2/thmanyahseriftext-Regular.woff2" as="font" type="font/woff2" crossorigin>
-
-    <!-- ===== Stylesheet ===== -->
-    <link rel="stylesheet" href="/assets/css/style.css">
-    <noscript>
-        <style>
-            .reveal, .line__i, .reveal-img { opacity: 1 !important; transform: none !important; clip-path: none !important; }
-            .no-js-hide { display: none !important; }
-        </style>
-    </noscript>${extraHead}${ld}`;
 }
 
 function headerMarkup() {
@@ -238,7 +177,8 @@ function headerMarkup() {
     </div>`;
 }
 
-function footerMarkup() {
+function footerMarkup(allServices) {
+  const serviceLinks = serviceListMarkup(allServices, '                    ');
   return `    <footer class="footer">
         <div class="footer__top">
             <div class="footer__brand">
@@ -261,11 +201,7 @@ function footerMarkup() {
             <nav class="footer__col" aria-label="خدماتنا">
                 <h3 class="footer__title">خدماتنا</h3>
                 <ul>
-                    <li><a href="/services/social-media-content/">تصميم السوشيال ميديا</a></li>
-                    <li><a href="/services/print-design/">تصميم المطبوعات</a></li>
-                    <li><a href="/services/advertising-design/">التصاميم الإعلانية والحملات</a></li>
-                    <li><a href="/services/visual-identity/">الهوية البصرية</a></li>
-                    <li><a href="/services/video-editing/">المونتاج</a></li>
+${serviceLinks}
                 </ul>
             </nav>
             <div class="footer__col">
@@ -312,11 +248,13 @@ function breadcrumbsMarkup(items) {
   const parts = [];
   items.forEach((it, i) => {
     if (i > 0) parts.push('<span class="breadcrumbs__sep" aria-hidden="true">/</span>');
-    if (it.url) parts.push(`<a href="${esc(it.path)}">${esc(it.name)}</a>`);
+    if (it.url && it.path) parts.push(`<a href="${esc(it.path)}">${esc(it.name)}</a>`);
     else parts.push(`<span aria-current="page">${esc(it.name)}</span>`);
   });
   return `<nav class="breadcrumbs" aria-label="مسار التنقل">${parts.join('')}</nav>`;
 }
+
+let ALL_SERVICES = [];
 
 function pageShell({ headHtml, mainHtml }) {
   return `<!DOCTYPE html>
@@ -330,42 +268,110 @@ ${headerMarkup()}
 
 ${mainHtml}
 
-${footerMarkup()}
+${footerMarkup(ALL_SERVICES)}
 </body>
 </html>
 `;
 }
 
-/* ---------- Category pages ---------- */
-function buildWorkPage(cat, orderIndex) {
-  const meta = WORK_META[cat.id];
-  if (!meta) return;
-  const canonicalPath = `/work/${cat.id}/`;
-  const ogImagePath = `/assets/og/work-${cat.id}.jpg`;
-  const crumbs = [
-    { name: 'الرئيسية', path: '/', url: abs('/') },
-    { name: 'أعمالنا', path: '/#work', url: abs('/') + '#work' },
-    { name: cat.title, path: canonicalPath, url: abs(canonicalPath) }
-  ];
-  const ld = {
-    '@context': 'https://schema.org',
-    '@graph': [
-      orgNode(),
-      websiteNode(),
-      {
-        '@type': 'CollectionPage',
-        '@id': `${abs(canonicalPath)}#webpage`,
-        url: abs(canonicalPath),
-        name: meta.title,
-        description: meta.description,
-        inLanguage: 'ar',
-        isPartOf: { '@id': `${SITE_URL}/#website` },
-        about: { '@id': `${SITE_URL}/#organization` },
-        primaryImageOfPage: { '@type': 'ImageObject', url: abs(ogImagePath), width: OG.width, height: OG.height }
-      },
-      breadcrumbNode(crumbs)
-    ]
+const homeCrumb = { name: 'الرئيسية', path: '/', url: absUrl('/') };
+
+/* ---------- Static hand-written pages (home, privacy, ...) ---------- */
+function processStaticPage(page) {
+  const srcPath = path.join(ROOT, page.source);
+  if (!fs.existsSync(srcPath)) return;
+  let html = fs.readFileSync(srcPath, 'utf8');
+
+  // Keep source pages on the configured production origin in dist only.
+  const canonicalMatch = /<link\s+rel="canonical"\s+href="(https?:\/\/[^/"]+)/i.exec(html);
+  const previous = canonicalMatch ? canonicalMatch[1] : 'https://raqeem-website.pages.dev';
+  if (previous !== SITE_URL) html = html.split(previous).join(SITE_URL);
+
+  const routePath = normalizePath(page.path);
+  const canonical = absUrl(routePath);
+  const crumbs = routePath === '/'
+    ? null
+    : [
+        homeCrumb,
+        { name: page.crumbName || page.title.split('|')[0].trim(), path: routePath, url: canonical }
+      ];
+  const graph = buildPageGraph({
+    pageUrl: canonical,
+    title: page.title,
+    description: page.description,
+    ogImagePath: page.ogImage,
+    webPageType: page.webPageType || 'WebPage',
+    breadcrumbs: crumbs
+  });
+  const meta = {
+    title: page.title,
+    description: page.description,
+    canonicalPath: routePath,
+    canonical,
+    ogImagePath: page.ogImage,
+    ogWidth: page.ogWidth || OG.width,
+    ogHeight: page.ogHeight || OG.height,
+    ogAlt: page.ogAlt,
+    ogType: page.ogType || 'website',
+    robots: page.robots || DEFAULT_ROBOTS
   };
+
+  if (hasSeoBlock(html, 'meta')) {
+    html = replaceSeoBlock(html, 'meta', (indent) => renderMetaTags({ ...meta, indent }));
+  } else {
+    html = normalizeStaticHtml(html, {
+      ...meta,
+      language: SEO.language,
+      direction: SEO.direction
+    }, graph);
+  }
+  if (hasSeoBlock(html, 'jsonld')) {
+    html = replaceSeoBlock(html, 'jsonld', (indent) => renderJsonLd(graph, indent));
+  } else if (hasSeoBlock(html, 'meta')) {
+    html = html.replace(/<\/head>/i, () => `\n${renderJsonLd(graph)}\n</head>`);
+  }
+  if (hasSeoBlock(html, 'footer-services')) {
+    html = replaceSeoBlock(html, 'footer-services', (indent) => serviceListMarkup(ALL_SERVICES, indent));
+  }
+  // Remove the legacy manual verification marker if it still exists in a source file.
+  html = html.replace(/[ \t]*<!--\s*google-site-verification\s*-->\s*/g, '');
+
+  const out = path.join(DIST, page.output || routeOutput(routePath));
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  fs.writeFileSync(out, html, 'utf8');
+
+  registerPage({
+    routePath,
+    output: page.output || routeOutput(routePath),
+    title: page.title,
+    description: page.description,
+    canonical,
+    robots: meta.robots,
+    ogImagePath: page.ogImage,
+    sourceFiles: page.sourceFiles || [page.source],
+    lastmod: getLastmod(ROOT, page.sourceFiles || [page.source], page.lastmod || null),
+    type: 'static'
+  });
+}
+
+/* ---------- Category pages ---------- */
+function buildWorkPage(entry, orderIndex, allWorkEntries) {
+  const { id, cat, meta, ogImagePath } = entry;
+  const canonicalPath = `/work/${id}/`;
+  const canonical = absUrl(canonicalPath);
+  const crumbs = [
+    homeCrumb,
+    { name: 'أعمالنا', path: '/#work', url: absUrl('/') + '#work' },
+    { name: cat.title, path: canonicalPath, url: canonical }
+  ];
+  const graph = buildPageGraph({
+    pageUrl: canonical,
+    title: meta.title,
+    description: meta.description,
+    ogImagePath,
+    webPageType: 'CollectionPage',
+    breadcrumbs: crumbs
+  });
 
   let grid = '';
   let countText = '';
@@ -395,6 +401,14 @@ function buildWorkPage(cat, orderIndex) {
     grid = `                    <div class="archive-grid">\n${cards}\n                    </div>`;
   }
 
+  const otherWorks = allWorkEntries
+    .filter((e) => e.id !== id)
+    .map((e) => {
+      const desc = String(e.meta.ogAlt || e.meta.title).replace(/^رقيم\s*\|\s*/, '');
+      return `                        <li><a href="/work/${e.id}/">${esc(e.cat.title)} — ${esc(desc)}</a></li>`;
+    })
+    .join('\n');
+
   const mainHtml = `    <main id="main">
         <section class="legal" id="work-category">
             ${breadcrumbsMarkup(crumbs)}
@@ -410,112 +424,254 @@ function buildWorkPage(cat, orderIndex) {
                     <a class="link-arrow" href="/#work"><span>كل الأعمال</span><span class="link-arrow__line" aria-hidden="true"></span></a>
                 </div>
 ${grid}
+                <section class="legal__section">
+                    <h2 class="legal__heading">تصنيفات أخرى من أعمالنا</h2>
+                    <ul class="related-links">
+${otherWorks}
+                    </ul>
+                </section>
             </div>
         </section>
 ${ctaMarkup()}
     </main>`;
 
-  const headHtml = head({
+  const headHtml = renderHead({
     title: meta.title,
     description: meta.description,
     canonicalPath,
+    canonical,
     ogImagePath,
     ogAlt: meta.ogAlt,
-    jsonLdData: ld
+    jsonLdData: graph
   });
 
-  const dir = path.join(DIST, 'work', cat.id);
+  const dir = path.join(DIST, 'work', id);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'index.html'), pageShell({ headHtml, mainHtml }), 'utf8');
+
+  registerPage({
+    routePath: canonicalPath,
+    output: `work/${id}/index.html`,
+    title: meta.title,
+    description: meta.description,
+    canonical,
+    robots: DEFAULT_ROBOTS,
+    ogImagePath,
+    sourceFiles: ['tools/site-data.mjs', 'assets/js/portfolio-data.js'],
+    lastmod: getLastmod(ROOT, ['tools/site-data.mjs', 'assets/js/portfolio-data.js'], entry.lastmod || null),
+    type: 'work'
+  });
 }
 
 /* ---------- Service pages ---------- */
 function buildServicePage(service, index) {
   const canonicalPath = `/services/${service.slug}/`;
-  const ogImagePath = `/assets/og/service-${service.slug}.jpg`;
-  const pageUrl = abs(canonicalPath);
+  const canonical = service.canonical || absUrl(canonicalPath);
+  const ogImagePath = service.ogImage || getServiceImagePath(service, ROOT);
+  const pageUrl = canonical;
   const crumbs = [
-    { name: 'الرئيسية', path: '/', url: abs('/') },
-    { name: 'خدماتنا', path: '/#services', url: abs('/') + '#services' },
-    { name: service.name, path: canonicalPath, url: pageUrl }
+    homeCrumb,
+    { name: 'خدماتنا', path: '/#services', url: absUrl('/') + '#services' },
+    { name: service.name, path: canonicalPath, url: canonical }
   ];
-  const ld = {
-    '@context': 'https://schema.org',
-    '@graph': [
-      orgNode(),
-      websiteNode(),
-      {
-        '@type': 'Service',
-        '@id': `${pageUrl}#service`,
-        name: service.name,
-        serviceType: service.name,
-        description: service.description,
-        url: pageUrl,
-        image: abs(ogImagePath),
-        provider: { '@id': `${SITE_URL}/#organization` },
-        areaServed: [
-          { '@type': 'Country', name: 'SA' },
-          { '@type': 'Country', name: 'AE' }
-        ]
-      },
-      {
-        '@type': 'WebPage',
-        '@id': `${pageUrl}#webpage`,
-        url: pageUrl,
-        name: service.title,
-        description: service.description,
-        inLanguage: 'ar',
-        isPartOf: { '@id': `${SITE_URL}/#website` },
-        mainEntity: { '@id': `${pageUrl}#service` }
-      },
-      breadcrumbNode(crumbs)
-    ]
-  };
+  const mainEntity = serviceNode(service, pageUrl, ogImagePath);
+  const graph = buildPageGraph({
+    pageUrl,
+    title: service.title,
+    description: service.description,
+    ogImagePath,
+    webPageType: 'WebPage',
+    breadcrumbs: crumbs,
+    mainEntity
+  });
 
-  const sectionsHtml = service.sections.map((sec) => {
+  const sectionsHtml = (service.sections || []).map((sec) => {
     const paragraphs = (sec.paragraphs || []).map((p) => `                    <p data-bidi>${esc(p)}</p>`).join('\n');
     const list = sec.list && sec.list.length
       ? `\n                    <ul>\n${sec.list.map((li) => `                        <li data-bidi>${esc(li)}</li>`).join('\n')}\n                    </ul>`
       : '';
+    const heading = sec.heading ? `                    <h2 class="legal__heading">${esc(sec.heading)}</h2>\n` : '';
     return `                <section class="legal__section">
-                    <h2 class="legal__heading">${esc(sec.heading)}</h2>
-${paragraphs}${list}
+${heading}${paragraphs}${list}
                 </section>`;
   }).join('\n');
 
   const relatedWorks = (service.relatedWorks || [])
-    .filter((id) => WORK_META[id] && BY_ID[id])
+    .filter((id) => BY_ID[id])
     .map((id) => {
-      const desc = WORK_META[id].ogAlt.replace(/^رقيم\s*\|\s*/, '');
+      const meta = WORK_META[id] || {
+        ogAlt: `رقيم | أعمال ${BY_ID[id].title}`,
+        title: `${BY_ID[id].title} | رقيم`
+      };
+      const desc = String(meta.ogAlt || meta.title).replace(/^رقيم\s*\|\s*/, '');
       return `                        <li><a href="/work/${id}/">${esc(BY_ID[id].title)} — ${esc(desc)}</a></li>`;
     })
     .join('\n');
 
-  const otherServices = SERVICES
+  const otherServices = ALL_SERVICES
     .filter((s) => s.slug !== service.slug)
     .map((s) => `                        <li><a href="/services/${s.slug}/">${esc(s.name)}</a></li>`)
     .join('\n');
+
+  const leadHtml = service.lead
+    ? `\n                <p class="legal__lead" data-bidi>${esc(service.lead)}</p>`
+    : '';
+
+  const relatedWorksHtml = relatedWorks
+    ? `                <section class="legal__section">
+                    <h2 class="legal__heading">أعمال ذات صلة</h2>
+                    <ul class="related-links">
+${relatedWorks}
+                    </ul>
+                </section>
+`
+    : '';
+  const otherServicesHtml = otherServices
+    ? `                <section class="legal__section">
+                    <h2 class="legal__heading">خدمات أخرى</h2>
+                    <ul class="related-links">
+${otherServices}
+                    </ul>
+                </section>
+`
+    : '';
 
   const mainHtml = `    <main id="main">
         <section class="legal" id="service">
             ${breadcrumbsMarkup(crumbs)}
             <header class="legal__head">
                 <p class="section-kicker">خدماتنا — ${String(index + 1).padStart(2, '0')}</p>
-                <h1 class="legal__title">${esc(service.name)}</h1>
-                <p class="legal__lead" data-bidi>${esc(service.lead)}</p>
+                <h1 class="legal__title">${esc(service.name)}</h1>${leadHtml}
             </header>
             <div class="legal__body">
 ${sectionsHtml}
+${relatedWorksHtml}${otherServicesHtml}            </div>
+        </section>
+${ctaMarkup()}
+    </main>`;
+
+  const headHtml = renderHead({
+    title: service.title,
+    description: service.description,
+    canonicalPath,
+    canonical,
+    ogImagePath,
+    ogWidth: service.ogImageWidth || OG.width,
+    ogHeight: service.ogImageHeight || OG.height,
+    ogAlt: service.ogAlt,
+    robots: service.robots || DEFAULT_ROBOTS,
+    jsonLdData: graph
+  });
+
+  const dir = path.join(DIST, 'services', service.slug);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'index.html'), pageShell({ headHtml, mainHtml }), 'utf8');
+
+  registerPage({
+    routePath: canonicalPath,
+    output: `services/${service.slug}/index.html`,
+    title: service.title,
+    description: service.description,
+    canonical,
+    robots: service.robots || DEFAULT_ROBOTS,
+    ogImagePath,
+    sourceFiles: service.sourceFiles || ['tools/site-data.mjs'],
+    lastmod: getLastmod(ROOT, service.sourceFiles || ['tools/site-data.mjs'], service.lastmodExplicit || null),
+    type: 'service'
+  });
+}
+
+/* ---------- Future content pages + hubs (content/ collection) ---------- */
+function contentServiceToService(item) {
+  return {
+    slug: item.slug,
+    name: item.name,
+    title: item.title,
+    description: item.description,
+    ogAlt: item.ogAlt,
+    lead: item.lead || item.description,
+    sections: item.sections,
+    relatedWorks: item.relatedWorks,
+    ogImage: item.ogImage,
+    ogImageWidth: item.ogImageWidth,
+    ogImageHeight: item.ogImageHeight,
+    robots: item.robots,
+    canonical: item.canonical,
+    sourceFiles: [item.sourceFile],
+    lastmodExplicit: item.dateModified || item.datePublished || null,
+    displayTitle: item.displayTitle
+  };
+}
+
+function renderContentSections(sections) {
+  return (sections || []).map((sec) => {
+    const heading = sec.heading ? `                    <h2 class="legal__heading">${esc(sec.heading)}</h2>\n` : '';
+    const paragraphs = (sec.paragraphs || []).map((p) => `                    <p data-bidi>${esc(p)}</p>`).join('\n');
+    const list = sec.list && sec.list.length
+      ? `\n                    <ul>\n${sec.list.map((li) => `                        <li data-bidi>${esc(li)}</li>`).join('\n')}\n                    </ul>`
+      : '';
+    return `                <section class="legal__section">
+${heading}${paragraphs}${list}
+                </section>`;
+  }).join('\n');
+}
+
+function hubInfo(type) {
+  if (type === 'article') {
+    return { routePath: '/articles/', title: 'المقالات | رقيم', label: 'المقالات', kicker: 'مقالات' };
+  }
+  if (type === 'project') {
+    return { routePath: '/projects/', title: 'المشاريع | رقيم', label: 'المشاريع', kicker: 'مشاريع' };
+  }
+  return null;
+}
+
+function contentItemsForType(type) {
+  return CONTENT_ITEMS.filter((item) => item.type === type && !item.noindex && !item.isDraft);
+}
+
+function buildContentHub(type, allSameType) {
+  const hub = hubInfo(type);
+  if (!hub) return false;
+  const publicItems = contentItemsForType(type);
+  if (!publicItems.length) return false;
+
+  const titles = publicItems.slice(0, 3).map((it) => it.displayTitle).join('، ');
+  const description = truncateText(type === 'article'
+    ? `مقالات وموارد من رقيم حول التصميم والتسويق الرقمي: ${titles}.`
+    : `مشاريع مختارة من أعمال رقيم في التصميم والتسويق الرقمي: ${titles}.`, 158);
+  const canonical = absUrl(hub.routePath);
+  const crumbs = [
+    homeCrumb,
+    { name: hub.label, path: hub.routePath, url: canonical }
+  ];
+  const graph = buildPageGraph({
+    pageUrl: canonical,
+    title: hub.title,
+    description,
+    ogImagePath: SEO.defaultOgImage,
+    webPageType: 'CollectionPage',
+    breadcrumbs: crumbs
+  });
+
+  const links = publicItems.map((item) => {
+    const excerpt = truncateText(item.description, 120);
+    return `                        <li><a href="${esc(item.routePath)}">${esc(item.displayTitle)} — ${esc(excerpt)}</a></li>`;
+  }).join('\n');
+
+  const mainHtml = `    <main id="main">
+        <section class="legal" id="content-hub">
+            ${breadcrumbsMarkup(crumbs)}
+            <header class="legal__head">
+                <p class="section-kicker">${esc(hub.kicker)}</p>
+                <h1 class="legal__title">${esc(hub.label)}</h1>
+                <p class="legal__lead" data-bidi>${esc(description)}</p>
+            </header>
+            <div class="legal__body">
                 <section class="legal__section">
-                    <h2 class="legal__heading">أعمال ذات صلة</h2>
+                    <h2 class="legal__heading">${esc(hub.label)}</h2>
                     <ul class="related-links">
-${relatedWorks}
-                    </ul>
-                </section>
-                <section class="legal__section">
-                    <h2 class="legal__heading">خدمات أخرى</h2>
-                    <ul class="related-links">
-${otherServices}
+${links}
                     </ul>
                 </section>
             </div>
@@ -523,32 +679,271 @@ ${otherServices}
 ${ctaMarkup()}
     </main>`;
 
-  const headHtml = head({
-    title: service.title,
-    description: service.description,
-    canonicalPath,
-    ogImagePath,
-    ogAlt: service.ogAlt,
-    jsonLdData: ld
+  const headHtml = renderHead({
+    title: hub.title,
+    description,
+    canonicalPath: hub.routePath,
+    canonical,
+    ogImagePath: SEO.defaultOgImage,
+    ogAlt: hub.title,
+    jsonLdData: graph
   });
 
-  const dir = path.join(DIST, 'services', service.slug);
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'index.html'), pageShell({ headHtml, mainHtml }), 'utf8');
+  const output = routeOutput(hub.routePath);
+  const out = path.join(DIST, output);
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  fs.writeFileSync(out, pageShell({ headHtml, mainHtml }), 'utf8');
+
+  registerPage({
+    routePath: hub.routePath,
+    output,
+    title: hub.title,
+    description,
+    canonical,
+    robots: DEFAULT_ROBOTS,
+    ogImagePath: SEO.defaultOgImage,
+    sourceFiles: publicItems.map((it) => it.sourceFile),
+    lastmod: getLastmod(ROOT, publicItems.map((it) => it.sourceFile), null),
+    type: `hub-${type}`
+  });
+  return true;
+}
+
+function buildContentPage(item, hubAvailable) {
+  const type = item.type;
+  const hub = hubInfo(type);
+  const canonical = item.canonical;
+  const routePath = item.routePath;
+  const pageUrl = canonical;
+  const crumbs = [
+    homeCrumb,
+    ...(hub && hubAvailable ? [{ name: hub.label, path: hub.routePath, url: absUrl(hub.routePath) }] : []),
+    { name: item.displayTitle, path: routePath, url: canonical }
+  ];
+  const articleImageUrl = absUrl(item.ogImage);
+  let mainEntity = null;
+  if (type === 'article') mainEntity = articleNode(item, pageUrl, { imageUrl: articleImageUrl });
+  else if (type === 'project') mainEntity = creativeWorkNode(item, pageUrl, { imageUrl: articleImageUrl });
+
+  const graph = buildPageGraph({
+    pageUrl,
+    title: item.title,
+    description: item.description,
+    ogImagePath: item.ogImage,
+    webPageType: 'WebPage',
+    breadcrumbs: crumbs,
+    mainEntity
+  });
+
+  const extraMeta = [];
+  if (type === 'article') {
+    if (item.datePublished) extraMeta.push(`<meta property="article:published_time" content="${esc(item.datePublished)}">`);
+    if (item.dateModified) extraMeta.push(`<meta property="article:modified_time" content="${esc(item.dateModified)}">`);
+  }
+
+  const leadHtml = item.lead
+    ? `\n                <p class="legal__lead" data-bidi>${esc(item.lead)}</p>`
+    : '';
+  const dateHtml = item.datePublished
+    ? `\n                <p class="legal__updated"><time datetime="${esc(item.datePublished)}">${esc(item.datePublished)}</time></p>`
+    : '';
+
+  const related = [];
+  if (hub && hubAvailable) related.push({ href: hub.routePath, label: `كل ${hub.label}` });
+  const siblings = contentItemsForType(type).filter((it) => it.routePath !== routePath).slice(0, 3);
+  for (const sib of siblings) related.push({ href: sib.routePath, label: sib.displayTitle });
+  const relatedHtml = related.length
+    ? `                <section class="legal__section">
+                    <h2 class="legal__heading">روابط ذات صلة</h2>
+                    <ul class="related-links">
+${related.map((r) => `                        <li><a href="${esc(r.href)}">${esc(r.label)}</a></li>`).join('\n')}
+                    </ul>
+                </section>`
+    : '';
+
+  const mainHtml = `    <main id="main">
+        <section class="legal" id="content-page">
+            ${breadcrumbsMarkup(crumbs)}
+            <header class="legal__head">
+                ${item.kicker ? `<p class="section-kicker">${esc(item.kicker)}</p>\n                ` : ''}<h1 class="legal__title">${esc(item.displayTitle)}</h1>${leadHtml}${dateHtml}
+            </header>
+            <div class="legal__body">
+${renderContentSections(item.sections)}
+${relatedHtml ? `\n${relatedHtml}\n` : ''}            </div>
+        </section>
+${ctaMarkup()}
+    </main>`;
+
+  const headHtml = renderHead({
+    title: item.title,
+    description: item.description,
+    canonicalPath: routePath,
+    canonical,
+    ogImagePath: item.ogImage,
+    ogImageType: inferImageType(item.ogImage),
+    ogWidth: item.ogImageWidth,
+    ogHeight: item.ogImageHeight,
+    ogAlt: item.ogAlt,
+    ogType: type === 'article' ? 'article' : 'website',
+    robots: item.robots,
+    extraMeta,
+    jsonLdData: graph
+  });
+
+  const output = routeOutput(routePath);
+  const out = path.join(DIST, output);
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  fs.writeFileSync(out, pageShell({ headHtml, mainHtml }), 'utf8');
+
+  registerPage({
+    routePath,
+    output,
+    title: item.title,
+    description: item.description,
+    canonical,
+    robots: item.robots,
+    ogImagePath: item.ogImage,
+    sourceFiles: [item.sourceFile],
+    lastmod: getLastmod(ROOT, [item.sourceFile], item.dateModified || item.datePublished || null),
+    type: `content-${type}`
+  });
+}
+
+/* ---------- Auto-discovered hand-written HTML pages ---------- */
+const HTML_EXCLUDE_DIRS = new Set([
+  'dist', 'node_modules', '.git', 'assets', 'tools', 'tests', 'test', 'content',
+  'work', 'services', 'privacy', 'articles', 'projects',
+  'admin', 'private', 'drafts', 'draft', 'preview', 'internal', 'tmp', 'staging'
+]);
+
+function discoverHandWrittenPages() {
+  const found = [];
+  const managedRoutes = new Set(STATIC_PAGES.map((p) => normalizePath(p.path)));
+
+  const visit = (dir, relDir) => {
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      if (entry.name.startsWith('.') || entry.name.startsWith('_')) continue;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (HTML_EXCLUDE_DIRS.has(entry.name)) continue;
+        visit(full, relDir ? `${relDir}/${entry.name}` : entry.name);
+      } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.html')) {
+        if (/^google[0-9a-f]+\.html$/i.test(entry.name)) continue;
+        if (!relDir && (entry.name === 'index.html' || entry.name === '404.html')) continue;
+        if (entry.name !== 'index.html' && relDir) continue; // only directory index pages get clean URLs
+        const routePath = relDir ? `/${relDir}/` : `/${entry.name}`;
+        if (managedRoutes.has(normalizePath(routePath))) continue;
+        if (isPrivatePath(routePath)) continue;
+        found.push({ file: full, rel: path.relative(ROOT, full).replace(/\\/g, '/'), routePath });
+      }
+    }
+  };
+  visit(ROOT, '');
+  return found.sort((a, b) => a.routePath.localeCompare(b.routePath));
+}
+
+function buildDiscoveredPage(found) {
+  const htmlRaw = fs.readFileSync(found.file, 'utf8');
+  const routePath = normalizePath(found.routePath);
+  const parsed = parsePageMeta(htmlRaw, { path: routePath });
+
+  if (!parsed.title) {
+    throw new Error(`${found.rel}: could not derive a title. Add <title> or an <h1> to this page.`);
+  }
+  if (!parsed.description) {
+    throw new Error(`${found.rel}: could not derive a meta description. Add <meta name="description"> or an opening paragraph.`);
+  }
+
+  let ogImagePath = parsed.ogImagePath || SEO.defaultOgImage;
+  if (!/^https?:\/\//i.test(ogImagePath)) {
+    const candidate = '/' + String(ogImagePath).replace(/^\/+/, '');
+    if (!fs.existsSync(path.join(ROOT, candidate.slice(1)))) ogImagePath = SEO.defaultOgImage;
+    else ogImagePath = candidate;
+  }
+  const robots = parsed.robots || DEFAULT_ROBOTS;
+  const canonical = parsed.rawCanonicalHref
+    ? absUrl(normalizePath(parsed.canonicalPath))
+    : absUrl(routePath);
+  const title = parsed.title;
+  const description = parsed.description;
+  const crumbs = routePath === '/'
+    ? null
+    : [homeCrumb, { name: title.split('|')[0].trim(), path: routePath, url: canonical }];
+
+  const graph = buildPageGraph({
+    pageUrl: canonical,
+    title,
+    description,
+    ogImagePath,
+    webPageType: 'WebPage',
+    breadcrumbs: crumbs
+  });
+  const meta = {
+    title,
+    description,
+    canonicalPath: parsed.canonicalPath,
+    canonical,
+    ogImagePath,
+    ogWidth: OG.width,
+    ogHeight: OG.height,
+    ogAlt: parsed.ogAlt || title,
+    ogType: parsed.ogType || 'website',
+    robots,
+    language: parsed.language,
+    direction: parsed.direction
+  };
+
+  let html = htmlRaw;
+  const oldOriginMatch = /<link\s+rel="canonical"\s+href="(https?:\/\/[^/"]+)/i.exec(html);
+  const previous = oldOriginMatch ? oldOriginMatch[1] : 'https://raqeem-website.pages.dev';
+  if (previous !== SITE_URL) html = html.split(previous).join(SITE_URL);
+
+  if (hasSeoBlock(html, 'meta')) {
+    html = replaceSeoBlock(html, 'meta', (indent) => renderMetaTags({ ...meta, indent }));
+    if (hasSeoBlock(html, 'jsonld')) html = replaceSeoBlock(html, 'jsonld', (indent) => renderJsonLd(graph, indent));
+    else html = html.replace(/<\/head>/i, () => `\n${renderJsonLd(graph)}\n</head>`);
+  } else {
+    html = normalizeStaticHtml(html, meta, graph);
+  }
+  if (hasSeoBlock(html, 'footer-services')) {
+    html = replaceSeoBlock(html, 'footer-services', (indent) => serviceListMarkup(ALL_SERVICES, indent));
+  }
+  html = html.replace(/[ \t]*<!--\s*google-site-verification\s*-->\s*/g, '');
+
+  const output = routeOutput(routePath);
+  const out = path.join(DIST, output);
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  fs.writeFileSync(out, html, 'utf8');
+
+  registerPage({
+    routePath,
+    output,
+    title,
+    description,
+    canonical,
+    robots,
+    ogImagePath,
+    sourceFiles: [found.rel],
+    lastmod: getLastmod(ROOT, [found.rel], null),
+    type: 'html'
+  });
 }
 
 /* ---------- 404 page ---------- */
 function build404() {
-  const ld = { '@context': 'https://schema.org', '@graph': [orgNode()] };
-  const headHtml = head({
+  const graph = { '@context': 'https://schema.org', '@graph': [organizationNode()] };
+  const headHtml = renderHead({
     title: 'الصفحة غير موجودة | رقيم',
     description: 'الصفحة التي تبحث عنها غير موجودة على موقع رقيم. يمكنك العودة إلى الرئيسية أو استعراض أعمالنا وخدماتنا.',
-    canonicalPath: '/404.html',
-    ogImagePath: '/assets/og/home.jpg',
+    canonicalPath: null,
+    omitCanonical: true,
+    ogImagePath: SEO.defaultOgImage,
     ogAlt: 'رقيم | التصميم والتسويق الرقمي',
-    robots: 'noindex, follow',
-    jsonLdData: ld
-  }).replace(/    <link rel="canonical"[^\n]*\n/, '');
+    robots: SEO.noindexRobots,
+    jsonLdData: graph
+  });
   const mainHtml = `    <main id="main">
         <section class="legal" id="not-found">
             <header class="legal__head">
@@ -569,26 +964,46 @@ function build404() {
 }
 
 /* ---------- Sitemap / robots / manifest / analytics config ---------- */
+function validateRegistry() {
+  const byPath = new Map();
+  const titles = new Map();
+  const descriptions = new Map();
+  const canonicals = new Map();
+  for (const page of REGISTRY) {
+    if (byPath.has(page.routePath)) {
+      throw new Error(`Duplicate route "${page.routePath}" from ${byPath.get(page.routePath)} and ${page.type}`);
+    }
+    byPath.set(page.routePath, page.type);
+    if (!page.title || !String(page.title).trim()) throw new Error(`Missing SEO title for ${page.routePath}`);
+    if (!page.description || !String(page.description).trim()) throw new Error(`Missing SEO description for ${page.routePath}`);
+    if (/noindex/i.test(page.robots) && page.indexable) {
+      throw new Error(`Page ${page.routePath} has noindex robots but is marked indexable`);
+    }
+    if (isPrivatePath(page.routePath) && page.indexable) {
+      throw new Error(`Private path ${page.routePath} must not be indexable`);
+    }
+    if (page.indexable) {
+      if (!/^https:\/\//i.test(page.canonical)) throw new Error(`Canonical for ${page.routePath} must be absolute HTTPS`);
+      if (titles.has(page.title)) throw new Error(`Duplicate title on ${page.routePath} and ${titles.get(page.title)}`);
+      titles.set(page.title, page.routePath);
+      if (descriptions.has(page.description)) throw new Error(`Duplicate description on ${page.routePath} and ${descriptions.get(page.description)}`);
+      descriptions.set(page.description, page.routePath);
+      if (canonicals.has(page.canonical)) throw new Error(`Duplicate canonical ${page.canonical} on ${page.routePath} and ${canonicals.get(page.canonical)}`);
+      canonicals.set(page.canonical, page.routePath);
+    }
+  }
+}
+
 function buildSitemap() {
-  const routes = getRouteList(CATEGORIES);
-  const body = routes.map((r) => `  <url>
-    <loc>${esc(abs(r.url))}</loc>
-    <changefreq>${r.changefreq}</changefreq>
-    <priority>${r.priority}</priority>
-  </url>`).join('\n');
-  fs.writeFileSync(path.join(DIST, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${body}
-</urlset>
-`, 'utf8');
+  const entries = REGISTRY
+    .filter((page) => page.indexable)
+    .map((page) => ({ loc: page.canonical, lastmod: page.lastmod || '' }));
+  fs.writeFileSync(path.join(DIST, 'sitemap.xml'), buildSitemapXml(entries), 'utf8');
+  return entries.length;
 }
 
 function buildRobots() {
-  fs.writeFileSync(path.join(DIST, 'robots.txt'), `User-agent: *
-Allow: /
-
-Sitemap: ${SITE_URL}/sitemap.xml
-`, 'utf8');
+  fs.writeFileSync(path.join(DIST, 'robots.txt'), buildRobotsTxt(), 'utf8');
 }
 
 function buildManifest() {
@@ -616,37 +1031,29 @@ function buildAnalyticsConfig() {
   fs.writeFileSync(outFile, out, 'utf8');
 }
 
-/* Transform hand-written HTML in memory and write only to dist. Source files
-   at the repository root are never modified by the build. */
-function transformHtml(sourceRel, targetRel) {
-  const src = path.join(ROOT, sourceRel);
-  if (!fs.existsSync(src)) return;
-  let html = fs.readFileSync(src, 'utf8');
-
-  // Keep home and privacy on the same site origin as generated pages.
-  const canonical = /<link\s+rel="canonical"\s+href="(https?:\/\/[^/"]+)/i.exec(html);
-  const previous = canonical ? canonical[1] : 'https://raqeem-website.pages.dev';
-  if (previous !== SITE_URL) html = html.split(previous).join(SITE_URL);
-
-  // Optional Search Console verification meta tag injection.
-  const marker = '    <!-- google-site-verification -->';
-  const managedRe = /[ \t]*<meta name="google-site-verification" content="[^"]*">\n?(?=[ \t]*<!-- google-site-verification -->)/g;
-  if (!html.includes(marker)) {
-    if (VERIFICATION) {
-      const tag = `    <meta name="google-site-verification" content="${esc(VERIFICATION)}">\n${marker}`;
-      html = html.replace('</head>', `${tag}\n</head>`);
+function verifyBuiltSecurityTags() {
+  const htmlFiles = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(p);
+      else if (entry.isFile() && entry.name.endsWith('.html') && !/^google[0-9a-f]+\.html$/i.test(entry.name)) htmlFiles.push(p);
     }
-  } else if (VERIFICATION) {
-    html = html.replace(managedRe, '');
-    const tag = `    <meta name="google-site-verification" content="${esc(VERIFICATION)}">\n${marker}`;
-    html = html.replace(marker, tag);
-  } else {
-    html = html.replace(managedRe, '');
+  };
+  walk(DIST);
+  for (const file of htmlFiles) {
+    const html = fs.readFileSync(file, 'utf8');
+    const rel = path.relative(DIST, file).replace(/\\/g, '/');
+    const verification = (html.match(/<meta\s+name="google-site-verification"/gi) || []).length;
+    if (verification !== 1) throw new Error(`${rel}: expected exactly one google-site-verification meta tag, found ${verification}`);
+    const titles = (html.match(/<title\b/gi) || []).length;
+    if (titles !== 1) throw new Error(`${rel}: expected exactly one <title>, found ${titles}`);
+    const desc = (html.match(/<meta\s+name="description"/gi) || []).length;
+    if (desc !== 1) throw new Error(`${rel}: expected exactly one meta description, found ${desc}`);
+    const canonical = (html.match(/<link\s+rel="canonical"/gi) || []).length;
+    if (rel !== '404.html' && canonical !== 1) throw new Error(`${rel}: expected exactly one canonical link, found ${canonical}`);
+    if (rel === '404.html' && canonical !== 0) throw new Error(`${rel}: 404 page must not have a canonical link`);
   }
-
-  const out = path.join(DIST, targetRel);
-  fs.mkdirSync(path.dirname(out), { recursive: true });
-  fs.writeFileSync(out, html, 'utf8');
 }
 
 function prepareDist() {
@@ -667,27 +1074,77 @@ function copyStaticFiles() {
   for (const name of fs.readdirSync(ROOT)) {
     if (/^google[0-9a-f]+\.html$/i.test(name)) fs.copyFileSync(path.join(ROOT, name), path.join(DIST, name));
   }
-  transformHtml('index.html', 'index.html');
-  transformHtml('privacy/index.html', 'privacy/index.html');
 }
+
+/* ---------- Assemble site data before writing pages ---------- */
+const workList = workEntries(CATEGORIES, WORK_ORDER).map((entry) => {
+  const candidate = entry.ogImage;
+  const exists = fs.existsSync(path.join(ROOT, candidate.replace(/^\/+/, '')));
+  return {
+    ...entry,
+    ogImagePath: exists ? candidate : SEO.defaultOgImage
+  };
+});
+
+const existingServices = SERVICES.map((s) => ({
+  ...s,
+  ogImage: getServiceImagePath(s, ROOT),
+  sourceFiles: ['tools/site-data.mjs']
+}));
+
+const contentServices = CONTENT_ITEMS.filter((item) => item.type === 'service');
+for (const item of contentServices) {
+  if (SERVICES.some((s) => s.slug === item.slug)) {
+    throw new Error(`${item.sourceFile}: service slug "${item.slug}" already exists in tools/site-data.mjs`);
+  }
+}
+const allContentServices = contentServices.map(contentServiceToService);
+ALL_SERVICES = [
+  ...existingServices,
+  ...allContentServices.filter((s) => !/noindex/i.test(s.robots || ''))
+];
 
 /* ---------- Execute ---------- */
 prepareDist();
 copyStaticFiles();
-let scanned = 0;
-for (const id of WORK_ORDER) {
-  const cat = BY_ID[id];
-  if (!cat) continue;
-  buildWorkPage(cat, scanned);
-  scanned++;
+
+const homePage = STATIC_PAGES.find((p) => p.path === '/');
+const otherStaticPages = STATIC_PAGES.filter((p) => p.path !== '/');
+if (homePage) processStaticPage(homePage);
+
+const serviceCount = existingServices.length + allContentServices.length;
+const allServicesForBuild = [...existingServices, ...allContentServices];
+allServicesForBuild.forEach((service, i) => buildServicePage(service, i));
+
+workList.forEach((entry, i) => buildWorkPage(entry, i, workList));
+
+for (const page of otherStaticPages) processStaticPage(page);
+
+const discovered = discoverHandWrittenPages();
+for (const found of discovered) buildDiscoveredPage(found);
+
+const contentNonService = CONTENT_ITEMS.filter((item) => item.type !== 'service');
+const hubs = {
+  article: buildContentHub('article', contentNonService),
+  project: buildContentHub('project', contentNonService)
+};
+let contentPageCount = 0;
+for (const item of contentNonService) {
+  const hub = hubInfo(item.type);
+  const hubAvailable = Boolean(hub && hubs[item.type]);
+  buildContentPage(item, hubAvailable);
+  contentPageCount++;
 }
-SERVICES.forEach((service, i) => buildServicePage(service, i));
+
 build404();
-buildSitemap();
+validateRegistry();
+const sitemapCount = buildSitemap();
 buildRobots();
 buildManifest();
 buildAnalyticsConfig();
+verifyBuiltSecurityTags();
 
-console.log(`Built ${WORK_ORDER.filter((id) => BY_ID[id]).length} work pages, ${SERVICES.length} service pages, 404.html, sitemap.xml, robots.txt, site.webmanifest, and static assets into dist/.`);
+const staticCount = STATIC_PAGES.filter((p) => fs.existsSync(path.join(ROOT, p.source))).length;
+console.log(`Built ${workList.length} work pages, ${serviceCount} service pages, ${staticCount} static pages, ${contentPageCount} content pages, ${Object.values(hubs).filter(Boolean).length} content hubs, 404.html, sitemap.xml (${sitemapCount} URLs), robots.txt, site.webmanifest, and static assets into dist/.`);
 console.log(`Analytics: ${GA_VALID ? 'enabled for ' + GA_VALID : 'disabled (set GA_MEASUREMENT_ID to enable)'}`);
-if (VERIFICATION) console.log('Google site verification meta injected.');
+console.log(`Google site verification meta: included (${process.env.GOOGLE_SITE_VERIFICATION ? 'env override' : 'default token'}).`);

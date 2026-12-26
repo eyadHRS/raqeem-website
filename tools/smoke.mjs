@@ -15,6 +15,7 @@ import { pathToFileURL } from 'node:url';
 import {
   SITE_URL,
   BRAND,
+  SEO,
   WORK_META,
   WORK_ORDER,
   SERVICES,
@@ -57,11 +58,15 @@ export async function runSmoke(base = SITE_URL) {
     const ogWidth = metaContent(html, 'property', 'og:image:width');
     const ogHeight = metaContent(html, 'property', 'og:image:height');
     const robots = metaContent(html, 'name', 'robots') || '';
+    const verificationCount = (html.match(/<meta\s+name="google-site-verification"/gi) || []).length;
+    const verification = metaContent(html, 'name', 'google-site-verification');
     check(title.length > 0, `title present ${route.url}`);
     check(!titles.has(title), `unique title ${route.url}`, titles.get(title));
     titles.set(title, route.url);
     check(canonical === `${SITE_URL}${route.url}`, `canonical ${route.url}`, String(canonical));
     check(ogUrl === `${SITE_URL}${route.url}`, `og:url ${route.url}`, String(ogUrl));
+    check(verificationCount === 1, `single google-site-verification tag ${route.url}`, String(verificationCount));
+    check(verification === SEO.verification, `google-site-verification token ${route.url}`, String(verification));
     check(/^https:\/\/raqeem-website\.pages\.dev\/assets\/og\/[a-z0-9-]+\.jpg$/.test(ogImage || ''), `og:image ${route.url}`, String(ogImage));
     check(ogWidth === '1200' && ogHeight === '630', `og:image dimensions ${route.url}`);
     check(/index,\s*follow/.test(robots) && !/noindex/.test(robots), `indexable robots ${route.url}`, robots);
