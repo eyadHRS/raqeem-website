@@ -569,6 +569,20 @@ ${rows.join('\n')}
 `;
 }
 
+export function buildSitemapTxt(entries) {
+  const seen = new Set();
+  const lines = [];
+  for (const entry of entries) {
+    const loc = entry && entry.loc ? String(entry.loc) : '';
+    if (!loc) continue;
+    if (!/^https:\/\//i.test(loc)) throw new Error(`Sitemap URL must be absolute HTTPS: ${loc}`);
+    if (seen.has(loc)) continue;
+    seen.add(loc);
+    lines.push(loc);
+  }
+  return lines.join('\n') + (lines.length ? '\n' : '');
+}
+
 export function buildRobotsTxt() {
   const disallow = PRIVATE_PATH_PREFIXES.map((p) => `Disallow: ${p}`).join('\n');
   return `User-agent: *
@@ -576,6 +590,7 @@ Allow: /
 ${disallow}
 
 Sitemap: ${SITE_URL}/sitemap.xml
+Sitemap: ${SITE_URL}/sitemap.txt
 `;
 }
 

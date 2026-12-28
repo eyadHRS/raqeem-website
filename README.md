@@ -63,8 +63,8 @@ dist/
 - **`tools/seo.mjs`** — central SEO engine: metadata/OG/Twitter rendering, canonical resolution, JSON-LD graph builders (`Organization`, `WebSite`, `WebPage`/`CollectionPage`, `Service`, `Article`, `CreativeWork`, `BreadcrumbList`), sitemap/robots generation, `lastmod` from git commit dates, and normalization of hand-written HTML pages.
 - **`tools/content.mjs`** — automatic discovery of future public content under `content/`.
 - Build guards fail the build on duplicate routes, duplicate titles/descriptions/canonicals among indexable pages, missing metadata, non-HTTPS canonicals, or missing/duplicate verification tags.
-- `sitemap.xml` contains only self-canonical, indexable, public HTTPS URLs and omits drafts, private paths, noindex pages and `404`. `lastmod` is emitted from the source git commit date (or an item's `updatedAt`), never from build time.
-- `robots.txt` allows all public crawling (CSS, JS, fonts and images included), disallows only private path prefixes, and references the production sitemap.
+- `sitemap.xml` contains only self-canonical, indexable, public HTTPS URLs and omits drafts, private paths, noindex pages and `404`. `lastmod` is emitted from the source git commit date (or an item's `updatedAt`), never from build time. A plain-text mirror (`sitemap.txt`) is generated from the same URL list as a fallback for Search Console sitemap fetch issues.
+- `robots.txt` allows all public crawling (CSS, JS, fonts and images included), disallows only private path prefixes, and references both production sitemaps.
 - Arabic is the site language (`lang="ar" dir="rtl"`, `og:locale=ar_SA`, `inLanguage: ar`). No `hreflang` alternates are emitted because no separate English pages exist; English brand discovery is supported through brand aliases in metadata/schema and natural bilingual brand naming.
 
 ### Adding future pages and content

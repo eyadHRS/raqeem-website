@@ -56,6 +56,7 @@ import {
   replaceSeoBlock,
   normalizeStaticHtml,
   buildSitemapXml,
+  buildSitemapTxt,
   buildRobotsTxt,
   getLastmod,
   isPrivatePath,
@@ -999,6 +1000,7 @@ function buildSitemap() {
     .filter((page) => page.indexable)
     .map((page) => ({ loc: page.canonical, lastmod: page.lastmod || '' }));
   fs.writeFileSync(path.join(DIST, 'sitemap.xml'), buildSitemapXml(entries), 'utf8');
+  fs.writeFileSync(path.join(DIST, 'sitemap.txt'), buildSitemapTxt(entries), 'utf8');
   return entries.length;
 }
 
@@ -1145,6 +1147,6 @@ buildAnalyticsConfig();
 verifyBuiltSecurityTags();
 
 const staticCount = STATIC_PAGES.filter((p) => fs.existsSync(path.join(ROOT, p.source))).length;
-console.log(`Built ${workList.length} work pages, ${serviceCount} service pages, ${staticCount} static pages, ${contentPageCount} content pages, ${Object.values(hubs).filter(Boolean).length} content hubs, 404.html, sitemap.xml (${sitemapCount} URLs), robots.txt, site.webmanifest, and static assets into dist/.`);
+console.log(`Built ${workList.length} work pages, ${serviceCount} service pages, ${staticCount} static pages, ${contentPageCount} content pages, ${Object.values(hubs).filter(Boolean).length} content hubs, 404.html, sitemap.xml + sitemap.txt (${sitemapCount} URLs), robots.txt, site.webmanifest, and static assets into dist/.`);
 console.log(`Analytics: ${GA_VALID ? 'enabled for ' + GA_VALID : 'disabled (set GA_MEASUREMENT_ID to enable)'}`);
 console.log(`Google site verification meta: included (${process.env.GOOGLE_SITE_VERIFICATION ? 'env override' : 'default token'}).`);

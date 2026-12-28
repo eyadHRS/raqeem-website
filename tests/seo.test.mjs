@@ -114,10 +114,16 @@ test('sitemap.xml follows modern sitemap rules and robots.txt protects only priv
     assert.ok(!Number.isNaN(Date.parse(value)), `lastmod "${value}" is a valid date`);
   }
 
+  const sitemapTxt = fs.readFileSync(path.join(DIST, 'sitemap.txt'), 'utf8');
+  const txtLocs = sitemapTxt.trim().split(/\r?\n/);
+  assert.deepEqual(txtLocs, locs, 'sitemap.txt mirrors sitemap.xml URLs');
+  assert.match(sitemapTxt, /\n$/);
+
   const robots = fs.readFileSync(path.join(DIST, 'robots.txt'), 'utf8');
   assert.match(robots, /^User-agent: \*/m);
   assert.match(robots, /^Allow: \/$/m);
   assert.match(robots, /^Sitemap: https:\/\/raqeem-website\.pages\.dev\/sitemap\.xml$/m);
+  assert.match(robots, /^Sitemap: https:\/\/raqeem-website\.pages\.dev\/sitemap\.txt$/m);
   for (const privatePrefix of ['/admin/', '/private/', '/drafts/', '/preview/', '/test/']) {
     assert.ok(robots.includes(`Disallow: ${privatePrefix}`), `robots disallows ${privatePrefix}`);
   }

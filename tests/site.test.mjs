@@ -238,6 +238,7 @@ test('official domain consistency and obsolete GitHub Pages duplicate files', ()
     'privacy/index.html',
     '404.html',
     'sitemap.xml',
+    'sitemap.txt',
     'robots.txt',
     '_redirects',
     'site.webmanifest',

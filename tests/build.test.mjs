@@ -61,7 +61,7 @@ function parsePortfolioSources() {
 if (!fs.existsSync(path.join(DIST, 'index.html'))) runBuild();
 
 test('dist output contains the full production site and excludes development files', () => {
-  const expectedTop = ['404.html', '_headers', '_redirects', 'assets', 'index.html', 'privacy', 'robots.txt', 'services', 'site.webmanifest', 'sitemap.xml', 'work'];
+  const expectedTop = ['404.html', '_headers', '_redirects', 'assets', 'index.html', 'privacy', 'robots.txt', 'services', 'site.webmanifest', 'sitemap.txt', 'sitemap.xml', 'work'];
   assert.deepEqual(fs.readdirSync(DIST).sort(), expectedTop);
 
   for (const rel of ['index.html', 'privacy/index.html', '404.html', 'sitemap.xml', 'robots.txt', 'site.webmanifest', '_headers', '_redirects', 'assets/js/analytics-config.js']) {

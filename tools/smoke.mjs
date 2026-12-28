@@ -84,10 +84,18 @@ export async function runSmoke(base = SITE_URL) {
     check(sitemapXml.includes(`<loc>${SITE_URL}${route.url}</loc>`), `sitemap contains ${route.url}`);
   }
   check(!sitemapXml.includes('404'), 'sitemap excludes 404');
+  const sitemapTxtRes = await get(origin + '/sitemap.txt');
+  const sitemapTxt = await sitemapTxtRes.text();
+  check(sitemapTxtRes.status === 200, 'sitemap.txt status 200', `got ${sitemapTxtRes.status}`);
+  check(/text\/plain/.test(sitemapTxtRes.headers.get('content-type') || ''), 'sitemap.txt text/plain', String(sitemapTxtRes.headers.get('content-type')));
+  for (const route of routes) {
+    check(sitemapTxt.split(/\r?\n/).includes(`${SITE_URL}${route.url}`), `sitemap.txt contains ${route.url}`);
+  }
   const robotsRes = await get(origin + '/robots.txt');
   const robotsText = await robotsRes.text();
   check(robotsRes.status === 200, 'robots status 200');
   check(robotsText.includes(`Sitemap: ${SITE_URL}/sitemap.xml`), 'robots references sitemap');
+  check(robotsText.includes(`Sitemap: ${SITE_URL}/sitemap.txt`), 'robots references sitemap.txt');
 
   // Security and cache headers on the home page
   const home = await get(origin + '/');
